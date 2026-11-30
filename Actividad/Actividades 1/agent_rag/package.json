@@ -1,0 +1,13 @@
+{
+  "name": "agent-rag-build",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Builds docs/mnist/rag_data.js (chunk embeddings) with transformers.js",
+  "scripts": {
+    "build": "node build_rag_data.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "sharp": "^0.35.6"
+  }
+}

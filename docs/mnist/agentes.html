@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentes y RAG</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Agente clásico, RAG y Agentic RAG sobre circuitos eléctricos y dispositivos electrónicos: la búsqueda se hace en el navegador y el modelo de lenguaje corre en WebGPU o en Ollama local.">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5b6577; --line: #dde1e8;
+  --accent: #2557d6; --accent-soft: #e6edff; --warn-bg: #fff6e0; --warn: #7a5300;
+  --ok: #1a7f37; --bad: #b42318; --bad-bg: #fde8e6; --tool: #7c3aed; --obs: #0e7490;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141a; --panel: #1a1f28; --text: #e6e9ef; --muted: #9aa4b5; --line: #2c3340;
+    --accent: #7ea2ff; --accent-soft: #1f2a44; --warn-bg: #3a2e12; --warn: #f5cf7a;
+    --ok: #4ade80; --bad: #f87171; --bad-bg: #3b1d1a; --tool: #c4b5fd; --obs: #67e8f9;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 16px 8px; max-width: 1200px; margin: 0 auto; }
+header h1 { margin: 0 0 4px; font-size: 1.5rem; }
+header p { margin: 0; color: var(--muted); }
+a { color: var(--accent); }
+.sitenav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.sitenav a { text-decoration: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); background: var(--panel); font-size: .9rem; }
+.sitenav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 40px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+h2 { font-size: 1.2rem; margin: 0 0 8px; }
+h3 { font-size: 1.02rem; margin: 18px 0 8px; }
+.muted { color: var(--muted); font-size: .9rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.two > * { min-width: 0; }
+@media (max-width: 850px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.table-wrap { overflow-x: auto; }
+pre, code { font-family: ui-monospace, Consolas, monospace; background: var(--bg); border-radius: 6px; }
+pre { padding: 10px; overflow-x: auto; margin: 8px 0; white-space: pre-wrap; word-break: break-word; }
+code { padding: 1px 4px; }
+.note { background: var(--warn-bg); color: var(--warn); padding: 10px 12px; border-radius: 8px; font-size: .9rem; }
+.error { background: var(--bad-bg); color: var(--bad); padding: 10px 12px; border-radius: 8px; font-size: .9rem; }
+.controls { display: grid; gap: 12px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row label { font-size: .9rem; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0; padding: 8px 12px 10px; min-width: 0; }
+legend { font-size: .85rem; color: var(--muted); padding: 0 6px; }
+fieldset label { display: block; padding: 2px 0; font-size: .92rem; }
+textarea, select, input[type="text"] { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+select { width: auto; max-width: 100%; }
+.btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; padding: 7px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+.btn.secondary { background: var(--panel); color: var(--accent); }
+.btn[disabled] { opacity: .6; cursor: progress; }
+progress { width: 100%; height: 10px; }
+.status { font-size: .9rem; color: var(--muted); min-height: 1.3em; }
+.answer { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }
+.trace { display: grid; gap: 8px; margin-top: 8px; }
+.step { border-left: 4px solid var(--line); background: var(--bg); border-radius: 0 8px 8px 0; padding: 8px 12px; font-size: .9rem; overflow-wrap: anywhere; }
+.step b.tag { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
+.step.llm { border-color: var(--muted); }
+.step.action { border-color: var(--tool); } .step.action b.tag { color: var(--tool); }
+.step.observation, .step.context { border-color: var(--obs); } .step.observation b.tag, .step.context b.tag { color: var(--obs); }
+.step.invalid, .step.fallback, .step.stopped { border-color: var(--bad); } .step.invalid b.tag, .step.fallback b.tag, .step.stopped b.tag { color: var(--bad); }
+.step.final { border-color: var(--ok); } .step.final b.tag { color: var(--ok); }
+.step.info { border-color: var(--accent); }
+.hit { margin: 6px 0 0; }
+.hit summary { cursor: pointer; }
+.hit pre { max-height: 220px; overflow: auto; font-size: .82rem; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agentes y RAG sobre circuitos y dispositivos</h1>
+  <p>Guía <i>Agentes</i> del Prof. Diego A. Pérez (UNAL Manizales), llevada al navegador: la búsqueda en los libros y el modelo de lenguaje se ejecutan en tu equipo, sin servidor ni claves.
+     <a href="https://github.com/Jmontoyaor/juan-fernando-montoya-ortiz-machine-learning-unraveled/tree/main/Actividad/Actividades%201">Código en GitHub</a></p>
+  <nav class="sitenav" aria-label="Secciones">
+    <a href="index.html">Clasificación MNIST: densa y convolucional</a>
+    <a href="senales.html">Regresión y series de tiempo</a>
+    <a href="agentes.html" aria-current="page">Agentes y RAG</a>
+  </nav>
+</header>
+<main>
+  <div class="panel">
+    <h2>Del agente clásico al Agentic RAG</h2>
+    <p>Un modelo de lenguaje convierte el texto en números antes de procesarlo, y esos números se usan de dos maneras muy distintas. Esa diferencia separa a un agente clásico de un sistema RAG.</p>
+    <div class="two">
+      <div>
+        <h3 style="margin-top:0">Embeddings internos vs. externos</h3>
+        <div class="table-wrap"><table>
+          <tr><th>Aspecto</th><th>Agente clásico</th><th>RAG</th></tr>
+          <tr><td>Fuente de conocimiento</td><td>Lo que el modelo «sabe» o lo que cabe en su prompt</td><td>Documentos externos indexados</td></tr>
+          <tr><td>Embeddings</td><td>Internos (solo durante la inferencia)</td><td>Externos (persistentes y reutilizables)</td></tr>
+          <tr><td>Búsqueda semántica</td><td>No</td><td>Sí</td></tr>
+          <tr><td>Ideal para</td><td>Consultas directas, análisis tabular, ejecución de código</td><td>Preguntas sobre documentos, normas, informes</td></tr>
+        </table></div>
+        <p class="muted">Un agente clásico <i>razona</i> sobre lo que ya tiene en su contexto. Un RAG <i>busca en su memoria externa</i> antes de razonar.</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">RAG clásico vs. Agentic RAG</h3>
+        <div class="table-wrap"><table>
+          <tr><th>Aspecto</th><th>RAG clásico</th><th>Agentic RAG</th></tr>
+          <tr><td>Recuperación semántica</td><td>Sí</td><td>Sí</td></tr>
+          <tr><td>Razonamiento multi-paso</td><td>No</td><td>Sí</td></tr>
+          <tr><td>Uso de herramientas</td><td>No</td><td>Sí</td></tr>
+          <tr><td>Planificación</td><td>No</td><td>Sí</td></tr>
+          <tr><td>Adaptación a la consulta</td><td>Limitada</td><td>Alta</td></tr>
+        </table></div>
+        <p class="muted">El RAG responde con evidencia. El Agentic RAG decide cómo obtenerla, combinarla y aplicarla.</p>
+      </div>
+    </div>
+    <h3>Qué hace cada modo en esta página</h3>
+    <ul>
+      <li><b>Clásico:</b> sin recuperación. El modelo recibe solo los 4 primeros fragmentos del Volumen I (<code>load_qa_chain</code>, tipo «stuff»): casi nunca bastan para responder.</li>
+      <li><b>RAG:</b> se buscan los 4 fragmentos más cercanos a la pregunta (<code>k = 4</code>) en los dos volúmenes y se entregan al modelo.</li>
+      <li><b>Agentic RAG, 1 herramienta:</b> el modelo decide qué buscar con <code>BUSCAR_EN_CIRCUITOS_Y_DISPOSITIVOS</code>, que busca en los dos volúmenes, hasta 4 iteraciones. La respuesta que ves no es la del agente: se genera en una llamada aparte, con las reglas de RAG, sobre todos los fragmentos que el agente recuperó. Su borrador queda en el rastro, marcado como descartado.</li>
+      <li><b>Agentic RAG, 2 herramientas:</b> igual, pero elige entre <code>BUSCAR_EN_CIRCUITOS</code> (Vol. I: ley de Ohm, Kirchhoff, serie y paralelo, teoremas de redes, capacitores e inductores) y <code>BUSCAR_EN_DISPOSITIVOS</code> (Vol. III: diodos, transistores, tiristores, amplificadores operacionales).</li>
+    </ul>
+    <p><b>Alcance.</b> El asistente responde en español, solo sobre circuitos eléctricos y dispositivos electrónicos, y solo con lo que dicen los fragmentos recuperados (están en inglés). Si la pregunta es de otro tema o los fragmentos no la contienen, debe decirlo. Los fragmentos se dividen en trozos de 1000 caracteres con 150 de traslape, como en el notebook. Los PDF no se publican: solo el texto extraído y sus vectores. «pág N» es la página del PDF, que no coincide con el número impreso en el libro. En el notebook, un agente con herramientas usa <i>tool calling</i> nativo; los modelos pequeños del navegador lo hacen con acciones en JSON (<code>{"herramienta": ..., "consulta": ...}</code>), y si no producen un JSON válido se muestra en el rastro y se aplica una recuperación directa.</p>
+    <p class="muted" id="attribution"><b>Fuente y licencia.</b> Los fragmentos provienen de Tony R. Kuphaldt, <i>Lessons In Electric Circuits</i>, 5.ª edición: <a href="https://www.ibiblio.org/kuphaldt/electricCircuits/DC/DC.pdf">Volumen I – DC</a> y <a href="https://www.ibiblio.org/kuphaldt/electricCircuits/Semi/SEMI.pdf">Volumen III – Semiconductors</a> (<a href="https://www.ibiblio.org/kuphaldt/electricCircuits">electricCircuits</a>). Licencia <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Atribución 4.0 Internacional (CC BY 4.0)</a>, según el Apéndice A-3 de cada volumen. Aquí el texto se dividió en fragmentos y se convirtió en vectores; las respuestas las genera un modelo de lenguaje y no son del autor.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Pruébalo</h2>
+    <div id="data-missing" class="error hidden">No se cargaron los datos de los libros (<code>rag_data.js</code>). Genera el archivo con los pasos del README.</div>
+    <div class="controls" id="ui">
+      <div class="two">
+        <fieldset id="modes"><legend>Modo</legend>
+          <label><input type="radio" name="mode" value="classic"> Clásico (4 primeros fragmentos del Vol. I, sin búsqueda)</label>
+          <label><input type="radio" name="mode" value="rag"> RAG (búsqueda semántica en ambos volúmenes, k = 4)</label>
+          <label><input type="radio" name="mode" value="agentic1"> Agentic RAG, 1 herramienta</label>
+          <label><input type="radio" name="mode" value="agentic2" checked> Agentic RAG, 2 herramientas</label>
+        </fieldset>
+        <fieldset id="backends"><legend>Modelo de lenguaje</legend>
+          <label><input type="radio" name="backend" value="webllm" checked> Navegador (WebLLM, WebGPU)</label>
+          <label><input type="radio" name="backend" value="ollama"> Ollama local (<code>localhost:11434</code>)</label>
+          <div class="row" style="margin-top:6px">
+            <label for="model">Modelo</label>
+            <select id="model" aria-label="Modelo"></select>
+            <button class="btn secondary" id="detect" type="button">Detectar Ollama</button>
+          </div>
+          <div class="muted">Temperatura 0.1, como en el notebook. Sin claves de API.</div>
+        </fieldset>
+      </div>
+      <div>
+        <label for="query"><b>Pregunta</b></label>
+        <textarea id="query" rows="2"></textarea>
+        <div class="row" style="margin-top:6px">
+          <span class="muted">Ejemplos:</span>
+          <button class="btn secondary" type="button" data-example="0">Circuitos</button>
+          <button class="btn secondary" type="button" data-example="1">Dispositivos</button>
+          <button class="btn secondary" type="button" data-example="2">Fuera de alcance</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" id="run" type="button">Preguntar</button>
+        <span class="status" id="status" role="status" aria-live="polite"></span>
+      </div>
+      <progress id="progress" class="hidden" max="1" value="0"></progress>
+      <div id="backend-msg" class="hidden"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="out-panel">
+    <h2>Respuesta</h2>
+    <div id="answer" class="answer muted">Aún no hay respuesta.</div>
+    <h3>Rastro (equivalente a <code>verbose=True</code>)</h3>
+    <div id="trace" class="trace"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Límites</h2>
+    <ul>
+      <li>La primera ejecución descarga el modelo de embeddings (unos 140 MB) y, con WebLLM, el modelo de lenguaje (del orden de 1 GB). Después quedan en la caché del navegador.</li>
+      <li>WebLLM necesita WebGPU (Chrome o Edge recientes, o Firefox con WebGPU habilitado). Sin WebGPU, usa Ollama.</li>
+      <li>Los modelos de 1 000 a 1 500 millones de parámetros se equivocan a menudo: pueden no producir el JSON de la acción, elegir mal la herramienta o responder sin citar el texto. El rastro permite ver dónde falló.</li>
+      <li>La pregunta se escribe en español y los libros están en inglés, así que a veces la búsqueda trae fragmentos poco relacionados. Contrasta la respuesta con el fragmento y la página que aparecen en el rastro.</li>
+    </ul>
+  </div>
+</main>
+
+<script src="rag_data.js"></script>
+<script src="agent_core.js"></script>
+<script type="module">
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var C = window.AgentCore, D = window.RAG_DATA;
+
+  /* Pinned CDN versions; web-llm model ids checked against its prebuiltAppConfig. */
+  var WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm";
+  var TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+  var WEBLLM_MODELS = [
+    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct (q4f16)" },
+    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 1.5B Instruct (q4f16)" }
+  ];
+  var OLLAMA = "http://localhost:11434";
+  var OLLAMA_ORIGIN = "https://jmontoyaor.github.io";
+  var TEMPERATURE = 0.1;
+
+  if (!D || !C) { $("data-missing").classList.remove("hidden"); $("ui").classList.add("hidden"); return; }
+  var index = C.buildIndex(D);
+
+  var radio = function (name) { return document.querySelector("input[name=" + name + "]:checked").value; };
+  var setStatus = function (t) { $("status").textContent = t; };
+  var ollamaModels = [], engine = null, engineModel = null, extractor = null;
+
+  $("query").value = C.EXAMPLE_QUERIES[0];
+  document.querySelectorAll("[data-example]").forEach(function (b) {
+    b.addEventListener("click", function () { $("query").value = C.EXAMPLE_QUERIES[+b.dataset.example]; });
+  });
+
+  /* ------------------------------------------------------------ backend UI */
+  function showMsg(html, cls) {
+    var m = $("backend-msg");
+    m.className = html ? cls : "hidden";
+    m.innerHTML = html || "";
+  }
+
+  function fillModels() {
+    var sel = $("model"), backend = radio("backend"), list = backend === "webllm" ? WEBLLM_MODELS : ollamaModels.map(function (n) { return { id: n, label: n }; });
+    sel.innerHTML = "";
+    list.forEach(function (m) { var o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
+    $("detect").classList.toggle("hidden", backend !== "ollama");
+    if (backend === "webllm") {
+      showMsg(navigator.gpu ? "" : "Este navegador no expone WebGPU, así que WebLLM no puede ejecutarse aquí. Usa un Chrome o Edge reciente, o cambia a Ollama local.", "error");
+    } else if (!list.length) {
+      showMsg("Pulsa «Detectar Ollama» con <code>ollama serve</code> en marcha. Los modelos del notebook son <code>llama3.2:1b</code> y <code>qwen2.5:1.5b</code> (<code>ollama pull</code>).", "note");
+    } else showMsg("", "");
+  }
+
+  function corsHelp() {
+    return "No se pudo conectar con Ollama en <code>" + OLLAMA + "</code>. Si ya está en marcha, el navegador bloqueó la petición por CORS. Reinícialo permitiendo esta página:" +
+      "<pre>OLLAMA_ORIGINS=\"" + OLLAMA_ORIGIN + "\" ollama serve</pre>" +
+      "Si no está instalado o no corre, inícialo con <code>ollama serve</code>. En Chrome, además, acepta el permiso de acceso a la red local si lo pide.";
+  }
+
+  async function detectOllama() {
+    setStatus("Buscando Ollama…");
+    try {
+      var res = await fetch(OLLAMA + "/api/tags");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var data = await res.json();
+      ollamaModels = (data.models || []).map(function (m) { return m.name; });
+      fillModels();
+      setStatus(ollamaModels.length ? "Ollama detectado: " + ollamaModels.length + " modelo(s)." : "Ollama responde, pero no hay modelos instalados.");
+      if (!ollamaModels.length) showMsg("Instala uno con <code>ollama pull llama3.2:1b</code> o <code>ollama pull qwen2.5:1.5b</code>.", "note");
+    } catch (e) {
+      ollamaModels = []; fillModels(); setStatus("");
+      showMsg(corsHelp(), "error");
+    }
+  }
+
+  document.querySelectorAll("input[name=backend]").forEach(function (r) {
+    r.addEventListener("change", function () { fillModels(); if (radio("backend") === "ollama") detectOllama(); });
+  });
+  $("detect").addEventListener("click", detectOllama);
+  fillModels();
+
+  /* ------------------------------------------------------------ embeddings in the browser */
+  function progressCb(label) {
+    return function (p) {
+      var bar = $("progress");
+      if (p && p.status === "progress" && p.total) { bar.classList.remove("hidden"); bar.value = p.loaded / p.total; setStatus(label + " " + Math.round(100 * p.loaded / p.total) + " %"); }
+    };
+  }
+
+  async function getEmbedder() {
+    if (extractor) return extractor;
+    setStatus("Cargando el modelo de embeddings (" + D.model + ")…");
+    var T = await import(TRANSFORMERS_URL);
+    extractor = await T.pipeline("feature-extraction", D.model, { dtype: D.dtype, progress_callback: progressCb("Modelo de embeddings:") });
+    $("progress").classList.add("hidden");
+    return extractor;
+  }
+
+  async function embed(text) {
+    var ex = await getEmbedder(), out = await ex(text, { pooling: "mean", normalize: true });
+    return Float32Array.from(out.data);
+  }
+
+  /* ------------------------------------------------------------ chat backends */
+  async function makeWebLLMChat(modelId) {
+    if (!navigator.gpu) throw new Error("WebGPU no disponible en este navegador.");
+    if (!engine || engineModel !== modelId) {
+      setStatus("Cargando WebLLM…");
+      var webllm = await import(WEBLLM_URL);
+      engine = await webllm.CreateMLCEngine(modelId, {
+        initProgressCallback: function (p) { $("progress").classList.remove("hidden"); $("progress").value = p.progress || 0; setStatus(p.text || "Descargando el modelo…"); }
+      });
+      engineModel = modelId;
+      $("progress").classList.add("hidden");
+    }
+    return async function (messages) {
+      var r = await engine.chat.completions.create({ messages: messages, temperature: TEMPERATURE, stream: false });
+      return r.choices[0].message.content || "";
+    };
+  }
+
+  function makeOllamaChat(model) {
+    return async function (messages) {
+      var res;
+      try {
+        res = await fetch(OLLAMA + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: model, messages: messages, stream: false, options: { temperature: TEMPERATURE } }) });
+      } catch (e) { showMsg(corsHelp(), "error"); throw new Error("No se pudo conectar con Ollama."); }
+      if (!res.ok) throw new Error("Ollama respondió HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
+      return (await res.json()).message.content || "";
+    };
+  }
+
+  /* ------------------------------------------------------------ trace rendering (textContent only: PDF text is untrusted) */
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function tagged(cls, tag, text) { var d = el("div", "step " + cls); d.appendChild(el("b", "tag", tag)); if (text != null) d.appendChild(document.createTextNode(text)); return d; }
+
+  function hitsList(hits) {
+    var wrap = el("div");
+    hits.forEach(function (h) {
+      var det = el("details", "hit"), sum = el("summary", null, "Página " + h.chunk.page + " (" + (C.DOC_LABELS[h.chunk.doc] || h.chunk.doc) + ")" +
+        (h.score != null ? " · similitud " + h.score.toFixed(3) : "") + " · " + h.chunk.text.replace(/\s+/g, " ").slice(0, 80) + "…");
+      det.appendChild(sum); det.appendChild(el("pre", null, h.chunk.text)); wrap.appendChild(det);
+    });
+    return wrap;
+  }
+
+  function renderStep(s) {
+    var n = s.iteration ? "Iteración " + s.iteration + " · " : "", d;
+    if (s.type === "llm") { d = tagged("llm", "Modelo", " " + n.trim()); d.appendChild(el("pre", null, s.text)); }
+    else if (s.type === "action") d = tagged("action", "Acción", " " + s.tool + "  ←  «" + s.query + "»");
+    else if (s.type === "observation") { d = tagged("observation", "Fragmentos", " " + s.tool); d.appendChild(hitsList(s.hits || [])); }
+    else if (s.type === "context") { d = tagged("context", "Contexto", " primeros " + s.chunks.length + " fragmentos del Volumen I"); d.appendChild(hitsList(s.chunks.map(function (c) { return { chunk: c }; }))); }
+    else if (s.type === "invalid") { d = tagged("invalid", "JSON inválido", " " + n + s.reason); }
+    else if (s.type === "fallback") d = tagged("fallback", "Respaldo", " " + s.text);
+    else if (s.type === "draft") { d = tagged("llm", "Borrador descartado", " " + n.trim() + " (no se muestra como respuesta)"); d.appendChild(el("pre", null, s.text)); }
+    else if (s.type === "grounded") d = tagged("final", "Respuesta con fragmentos", " segunda llamada al modelo, con las mismas reglas que RAG, sobre " + s.count + " fragmentos recuperados sin repetir");
+    else if (s.type === "stopped") d = tagged("stopped", "Detenido", " " + s.text);
+    else if (s.type === "final") { d = tagged("final", "Respuesta final", " " + n.trim()); d.appendChild(el("pre", null, s.text)); }
+    else d = tagged("info", "Info", " " + s.text);
+    $("trace").appendChild(d);
+  }
+
+  /* ------------------------------------------------------------ run */
+  var running = false;
+  $("run").addEventListener("click", async function () {
+    if (running) return;
+    var question = $("query").value.trim();
+    if (!question) { setStatus("Escribe una pregunta."); return; }
+    running = true; $("run").disabled = true;
+    $("trace").innerHTML = ""; $("answer").className = "answer muted"; $("answer").textContent = "Trabajando…";
+    var t0 = performance.now();
+    try {
+      var mode = radio("mode"), backend = radio("backend"), model = $("model").value;
+      if (!model) throw new Error(backend === "ollama" ? "No hay un modelo de Ollama seleccionado." : "No hay modelo seleccionado.");
+      var chat = backend === "webllm" ? await makeWebLLMChat(model) : makeOllamaChat(model);
+      if (mode !== "classic") await getEmbedder();
+      setStatus("Generando…");
+      var res = await C.runMode(mode, question, { index: index, embed: embed, chat: chat, onStep: renderStep });
+      $("answer").className = "answer"; $("answer").textContent = res.answer;
+      setStatus("Listo en " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (res.stoppedBy === "fallback" ? " (con respaldo)" : "") + ".");
+    } catch (e) {
+      $("answer").className = "error"; $("answer").textContent = "Error: " + (e && e.message ? e.message : e);
+      setStatus("");
+    } finally { running = false; $("run").disabled = false; $("progress").classList.add("hidden"); }
+  });
+})();
+</script>
+</body>
+</html>

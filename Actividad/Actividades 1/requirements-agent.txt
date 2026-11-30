@@ -1,0 +1,3 @@
+# Only needed for export_rag.py (PDF -> chunks.json); the web app and its tests do not use them.
+pypdf>=5,<8
+langchain-text-splitters>=1.0,<2

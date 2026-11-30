@@ -4,7 +4,7 @@
 
 | Forma | Qué hace | Cómo se abre |
 | --- | --- | --- |
-| **Página web** | Dibujar, usar la cámara o subir una imagen; ver la corrección a fondo negro y trazo blanco, las predicciones de las tres redes y todas las métricas. Desde su menú se llega a Regresión y series de tiempo. No instala nada. | <https://jmontoyaor.github.io/juan-fernando-montoya-ortiz-machine-learning-unraveled/mnist/> |
+| **Página web** | Dibujar, usar la cámara o subir una imagen; ver la corrección a fondo negro y trazo blanco, las predicciones de las tres redes y todas las métricas. Desde su menú se llega a Regresión y series de tiempo y a Agentes y RAG. No instala nada. | <https://jmontoyaor.github.io/juan-fernando-montoya-ortiz-machine-learning-unraveled/mnist/> |
 | **App local (localhost)** | Red densa y CNN original con dibujo o imagen, y además **entrenar** desde la interfaz. La CNN con pooling se entrena por comando y se ve en la página web. | Doble clic en `iniciar_app.bat` (Windows) o `./iniciar_app.sh` (Linux/macOS). Se abre <http://localhost:8501>. |
 | **Versión original OpenCV** | Cámara en tiempo real con osciloscopio (`app_cam.py`, `train.py`). Se conserva sin cambios. | Ver [README.md](README.md). |
 
@@ -216,6 +216,103 @@ $py = "$HOME\.venvs\mnist-a1\Scripts\python.exe"
 
 Código: `signal_models/regression.py`, `signal_models/timeseries.py`, `train_signals.py`; página: `docs/mnist/senales.html` y `docs/mnist/signals_core.js`.
 
+## Agentes (RAG) sobre circuitos y dispositivos (`Agentes_local_TAM.ipynb`)
+
+Página: <https://jmontoyaor.github.io/juan-fernando-montoya-ortiz-machine-learning-unraveled/mnist/agentes.html>. Se llega desde el menú de las otras dos páginas.
+
+Reproduce la guía del Prof. Diego A. Pérez (LangChain + Ollama). El notebook de clase usaba el RETIE; esta página cambia ese corpus por un texto abierto de circuitos y dispositivos, para que el asistente hable solo de esos temas.
+
+### Corpus y licencia
+
+Tony R. Kuphaldt, *Lessons In Electric Circuits*, 5.ª edición (texto en inglés):
+
+| Id | Libro | Páginas | Fragmentos | Fuente |
+| --- | --- | ---: | ---: | --- |
+| `circuitos` | Volumen I – DC | 557 | 1286 | <https://www.ibiblio.org/kuphaldt/electricCircuits/DC/DC.pdf> |
+| `dispositivos` | Volumen III – Semiconductors | 535 | 1379 | <https://www.ibiblio.org/kuphaldt/electricCircuits/Semi/SEMI.pdf> |
+
+**Licencia:** Creative Commons Atribución 4.0 Internacional (**CC BY 4.0**), tal como indica el Apéndice A-3 de cada volumen (<https://creativecommons.org/licenses/by/4.0/>). La atribución (autor, título, enlace y licencia) también aparece al pie de la sección teórica de `agentes.html`. Aquí el texto se divide en fragmentos y se convierte en vectores; las respuestas las genera un modelo de lenguaje y no son del autor. Los PDF no se copian al repositorio: solo el texto extraído y los vectores. «pág N» es la página del PDF, que no coincide con el número impreso en el libro.
+
+### Modos
+
+| Modo | Qué hace | Equivalente en el notebook |
+| --- | --- | --- |
+| Clásico | Pasa al modelo solo los 4 primeros fragmentos de `circuitos` (portada y créditos), sin búsqueda | `load_qa_chain` tipo «stuff» sobre `split_docs[:4]` |
+| RAG | Busca los 4 fragmentos más parecidos a la pregunta en los dos volúmenes y los pasa al modelo | `RetrievalQA`, `k = 4` |
+| Agentic RAG, 1 herramienta | El modelo decide si busca; hasta 4 iteraciones | Una herramienta, `BUSCAR_EN_CIRCUITOS_Y_DISPOSITIVOS`, sobre los dos volúmenes |
+| Agentic RAG, 2 herramientas | El modelo elige el volumen | `BUSCAR_EN_CIRCUITOS` (Vol. I) y `BUSCAR_EN_DISPOSITIVOS` (Vol. III) |
+
+Las descripciones de las dos herramientas salen del índice de cada PDF. `BUSCAR_EN_CIRCUITOS`: conceptos básicos, ley de Ohm y potencia, serie y paralelo, divisores, leyes de Kirchhoff, análisis de redes (corrientes de rama, mallas, nodos, Thevenin, Norton, superposición), instrumentos, baterías, capacitores e inductores. `BUSCAR_EN_DISPOSITIVOS`: amplificadores y decibeles, teoría de estado sólido, uniones P-N, diodos y rectificadores, Zener, BJT, JFET, IGFET e IGBT, tiristores (SCR, TRIAC) y amplificadores operacionales. La salida de cada herramienta sigue el formato del notebook, con el volumen: `[Circuitos - pág N] texto` y `[Dispositivos - pág N] texto`.
+
+### Alcance: solo circuitos y dispositivos
+
+Todos los modos llevan la misma regla: responder en español, solo sobre circuitos eléctricos y dispositivos electrónicos, usando únicamente los fragmentos recuperados (en inglés), y, si la pregunta es de otro tema o los fragmentos no la responden, decir exactamente «No encuentro la respuesta en los libros de circuitos y dispositivos.». En los dos modos Agentic RAG el agente solo decide **qué herramienta y qué consulta** ejecutar. La respuesta que ve el usuario sale de una **llamada aparte** al modelo, con exactamente el mismo prompt estricto del modo RAG, sobre todos los fragmentos que recuperaron las herramientas (sin repetir). El borrador del propio agente, si lo hay, aparece en el rastro como «Borrador descartado» y nunca se devuelve. Si el agente no hace ninguna búsqueda válida (responde de memoria dos veces o no produce JSON), se hace una recuperación directa en los dos volúmenes y esos fragmentos alimentan la llamada final. Una respuesta dada antes de buscar se rechaza una vez y se pide una búsqueda con la consulta en inglés. Todo queda en el rastro, incluido el paso «Respuesta con fragmentos».
+
+### Cómo funciona (preparar en Python, inferir en el navegador)
+
+1. **`export_rag.py`** lee los PDF con `pypdf`, página por página (cambia las ligaduras tipográficas como «ﬁ» por letras normales), y los divide con `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)`, igual que el notebook. Guarda `artifacts/rag/chunks.json` (versionado, con la página de cada fragmento). Es genérico: cada documento se pasa como `--doc ID PDF TÍTULO`. Total: 2665 fragmentos.
+2. **`agent_rag/build_rag_data.mjs`** (Node) calcula un vector por fragmento con transformers.js y escribe `docs/mnist/rag_data.js` (`window.RAG_DATA`: modelo, dimensión, fragmentos y vectores). Pesa 4.99 MB (2.14 MB comprimido con gzip). Tardó 1486 s en CPU.
+3. **`docs/mnist/agent_core.js`** (JavaScript propio, sin librerías) decodifica los vectores, calcula la similitud coseno, arma las herramientas y los prompts y ejecuta el bucle del agente. No sabe nada del DOM ni de la red: recibe `chat(messages)` y `embed(texto)` inyectados, así que se prueba en Node.
+4. **`docs/mnist/agentes.html`** embebe la pregunta en el navegador (transformers.js desde CDN, versión fija) con el **mismo modelo** del índice y llama al modelo de lenguaje elegido.
+
+**Formato de los vectores.** Cada vector (768 números, normalizado) se cuantiza a `int8` como `round(v·127)` y se guarda en base64, fila por fila. Al decodificar se divide entre 127: el error máximo medido en la prueba es 3.85·10⁻³ por componente. Con `float32` los vectores ocuparían 4 veces más.
+
+### Por qué `nomic-embed-text` y qué cambia respecto al notebook
+
+El notebook usa `nomic-embed-text` por Ollama. Se comprobó si existe una versión que corra en el navegador: **sí**. `nomic-ai/nomic-embed-text-v1.5` publica pesos ONNX y transformers.js los carga (se verificó en Node y en Chromium). La biblioteca de Ollama indica que `nomic-embed-text` es esa misma versión 1.5, así que se usa `nomic-ai/nomic-embed-text-v1.5` con pesos ONNX cuantizados a 8 bits (`q8`). No es idéntico bit a bit: con el corpus anterior, la similitud coseno entre el vector de transformers.js y el de Ollama para dos preguntas fue de 0.953 y 0.952.
+
+Como el índice y la consulta deben salir del **mismo** modelo, el índice se calcula con la versión del navegador y no con la de Ollama. Diferencias menores con el notebook: se usan los prefijos que recomienda nomic (`search_document: ` y `search_query: `) y el índice es un archivo estático, no una base Chroma. El modelo está etiquetado como inglés en su ficha: encaja con los libros, y las preguntas en español funcionan peor que las escritas en inglés (por eso el agente escribe su consulta en inglés).
+
+### Modelos de lenguaje
+
+| Opción | Cómo funciona | Notas |
+| --- | --- | --- |
+| **Navegador (WebLLM)**, por defecto | `@mlc-ai/web-llm` 0.2.88 desde CDN; `Llama-3.2-1B-Instruct-q4f16_1-MLC` y `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (los dos identificadores existen en su `prebuiltAppConfig` de esa versión) | Necesita WebGPU. La primera vez descarga el modelo (del orden de 1 GB) y muestra el avance. |
+| **Ollama local** | Detecta `http://localhost:11434/api/tags` y chatea por `/api/chat` con `stream: false` | Si el navegador bloquea la petición por CORS, la página lo indica. Se arregla iniciando Ollama así: `OLLAMA_ORIGINS="https://jmontoyaor.github.io" ollama serve` |
+
+Temperatura 0.1 en ambos, como en el notebook. No hay claves de API. Solo se ejecutó de principio a fin el camino de Ollama en un navegador real (con el corpus anterior); el camino de WebLLM (descarga de ~1 GB y WebGPU) **no se probó** en esta máquina, solo se verificó que la biblioteca y los identificadores existen.
+
+**El agente con JSON.** El notebook usa *tool calling* nativo de LangChain. Los modelos pequeños del navegador no lo exponen de forma uniforme, así que el bucle de `agent_core.js` les pide un objeto JSON estricto: `{"herramienta": "...", "consulta": "..."}` o `{"respuesta_final": "..."}`. El analizador toma el primer objeto JSON del texto y tolera cercas de código y texto alrededor. Si la salida no es válida, se le pide una vez que la corrija; si vuelve a fallar, se pasa a la llamada final con los fragmentos ya recuperados (o con una recuperación directa si no había ninguno). El máximo es de 4 iteraciones del agente (`max_iterations=4`), más la llamada final.
+
+### Resultados de ejecuciones reales (Ollama, `qwen2.5:1.5b`)
+
+Preguntas de ejemplo, elegidas porque la recuperación trae el pasaje correcto: «¿Qué establece la ley de voltaje de Kirchhoff?» (páginas 205, 206, 205, 348 del Vol. I) y «¿Qué le pasa a un diodo cuando está polarizado en directa?» (páginas 65, 365, 112, 111 del Vol. III). En RAG, el modelo respondió la primera con la ley (suma algebraica de caídas de voltaje en un lazo cerrado igual a cero) y la segunda con una respuesta confusa; con la pregunta fuera de alcance («¿Cuál es la capital de Francia?») respondió la frase de rechazo. En modo Clásico respondió siempre el rechazo, porque los 4 primeros fragmentos son la portada y los créditos del libro.
+
+En Agentic RAG con 2 herramientas (agente + llamada final fundamentada), una ejecución por pregunta:
+
+| Pregunta | Qué hizo el agente | Respuesta mostrada | Tiempo |
+| --- | --- | --- | ---: |
+| Kirchhoff | Buscó con `BUSCAR_EN_CIRCUITOS("law of kirchhoff voltage")` y recuperó las páginas 191, 348, 189 y 197 (similitud 0.82 a 0.77). Borrador descartado: la suma algebraica de voltajes en un circuito cerrado es cero. | «Kirchhoff's Voltage Law (KVL) establece que la suma algebraica de todas las voltajes en un círculo debe igualar cero.» (correcta, con redacción torpe) | 87.2 s |
+| Diodo en directa | Primero respondió de memoria y se le pidió buscar; eligió `BUSCAR_EN_CIRCUITOS("diode polarized in direct current")`, el volumen equivocado (páginas 41, 41, 344, 467). El borrador repitió su respuesta de memoria. | «Un diodo polarizado en directa impide el paso del flujo de electricidad en una dirección específica, mientras que permite el paso en la dirección opuesta.» (vaga y no correcta: no recuperó el pasaje de la unión P-N) | 87.8 s |
+| Francia | Buscó `BUSCAR_EN_CIRCUITOS("capital de Francia")` (páginas 542, 548, 46, 529). Borrador descartado: «París». | «No encuentro la respuesta en los libros de circuitos y dispositivos.» | 100.4 s |
+
+Con la llamada final, el borrador de memoria («París») ya no llega al usuario y la regla de alcance se cumple en esta pregunta; antes, sin esa llamada, el agente respondía «La capital de Francia es París.». El límite que queda es la **elección de herramienta y consulta** del modelo pequeño: en la pregunta del diodo buscó en el volumen equivocado y la respuesta final salió pobre porque los fragmentos no contenían la explicación. En el modo RAG, la misma pregunta del diodo recupera el pasaje correcto pero el modelo respondió de forma confusa. Cada ejecución es una sola muestra: con temperatura 0.1 el modelo aún varía entre corridas, así que estos resultados no prueban una tasa de acierto.
+
+### Regenerar y verificar
+
+```bash
+cd "Actividad/Actividades 1"
+py=~/.venvs/mnist-a1/bin/python
+$py -m pip install -r requirements-agent.txt
+$py export_rag.py --doc circuitos DC.pdf "Lessons In Electric Circuits, Vol. I - DC" \
+                  --doc dispositivos SEMI.pdf "Lessons In Electric Circuits, Vol. III - Semiconductors"
+(cd agent_rag && npm install && npm run build)   # escribe docs/mnist/rag_data.js (~25 min en CPU)
+$py -m unittest discover -s tests
+node tests/test_agent_core.js                     # embebe las preguntas con el mismo modelo
+node agent_rag/live_ollama.mjs agentic2 qwen2.5:1.5b   # opcional: prueba de punta a punta con Ollama local
+```
+
+`node_modules` no se versiona. `requirements-agent.txt` solo hace falta para `export_rag.py`; la app y sus pruebas no lo usan.
+
+### Límites
+
+- **Primera descarga:** unos 137 MB del modelo de embeddings, 2.14 MB comprimidos de datos y, con WebLLM, del orden de 1 GB del modelo de lenguaje. Después quedan en la caché del navegador.
+- **WebGPU:** WebLLM no funciona sin él; la página avisa y ofrece Ollama.
+- **Modelos pequeños:** pueden devolver JSON inválido, elegir mal la herramienta o formular consultas pobres (en la prueba del diodo buscó en el volumen equivocado), y aun con fragmentos correctos redactan de forma torpe o imprecisa. La llamada final fundamentada evita la respuesta de memoria, pero no corrige una mala búsqueda. Hay que contrastar la respuesta con la página citada en el rastro.
+- **Español contra inglés:** las preguntas en español encuentran peor los pasajes; para la ley de Kirchhoff, la pregunta en español dio similitudes de 0.58 y la consulta en inglés «law of kirchhoff voltage», de 0.77 a 0.82.
+- **Dos motores, vectores casi iguales:** el índice se calculó en Node y las preguntas se embeben en el navegador (WebAssembly). Con los pesos `q8`, la misma pregunta dio vectores con similitud coseno 0.974 entre ambos motores, así que los puestos del ranking pueden cambiar un poco (para la ley de Kirchhoff, el navegador puso primero la página 191 y Node, la 205).
+- **Extracción de PDF:** `pypdf` conserva espacios, saltos de línea, tablas y números de página; algunos fragmentos son índices o créditos.
+
 ## Cómo reproducir y verificar
 
 ```powershell
@@ -225,8 +322,9 @@ $py = "$HOME\.venvs\mnist-a1\Scripts\python.exe"
 & $py export_web.py
 node tests/test_web_core.js               # MNIST: JavaScript vs. Keras, polaridad, lienzo vacío, cámara
 node tests/test_signals_core.js           # Regresión y series: JavaScript vs. Keras
+node tests/test_agent_core.js             # Agentes: recuperación, herramientas y bucle del agente
 ```
 
 ## Ampliaciones futuras (hoja de ruta, fuera de esta actividad)
 
-Procesos estocásticos, procesamiento de lenguaje natural, otras tareas de imágenes, despliegue en la nube y sistemas embebidos son temas para actividades posteriores. Regresión, series de tiempo y predicción autorregresiva ya están implementadas (sección anterior).
+Procesos estocásticos, otras tareas de lenguaje natural (el agente de pandas de la guía queda pendiente), otras tareas de imágenes, despliegue en la nube y sistemas embebidos son temas para actividades posteriores. Regresión, series de tiempo y predicción autorregresiva ya están implementadas (sección anterior).
