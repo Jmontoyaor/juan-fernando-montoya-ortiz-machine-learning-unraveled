@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómo funciona Agentes y RAG</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Explicación con diagramas de cómo funciona la página de Agentes y RAG: preparación, embeddings, búsqueda, agentes, WebLLM y Ollama.">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5b6577; --line: #dde1e8;
+  --accent: #2557d6; --accent-soft: #e6edff; --warn-bg: #fff6e0; --warn: #7a5300;
+  --ok: #1a7f37; --ok-bg: #e4f5ea; --bad: #b42318; --bad-bg: #fde8e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141a; --panel: #1a1f28; --text: #e6e9ef; --muted: #9aa4b5; --line: #2c3340;
+    --accent: #7ea2ff; --accent-soft: #1f2a44; --warn-bg: #3a2e12; --warn: #f5cf7a;
+    --ok: #4ade80; --ok-bg: #12301d; --bad: #f87171; --bad-bg: #3b1d1a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 16px 8px; max-width: 1000px; margin: 0 auto; }
+header h1 { margin: 0 0 4px; font-size: 1.5rem; }
+header p { margin: 0; color: var(--muted); }
+a { color: var(--accent); }
+.sitenav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.sitenav a { text-decoration: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); background: var(--panel); font-size: .9rem; }
+.sitenav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+main { max-width: 1000px; margin: 0 auto; padding: 8px 16px 40px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+h2 { font-size: 1.25rem; margin: 0 0 8px; }
+h3 { font-size: 1.02rem; margin: 18px 0 6px; }
+.muted { color: var(--muted); font-size: .9rem; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .92rem; padding: 0; list-style: none; margin: 8px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.table-wrap { overflow-x: auto; }
+pre, code { font-family: ui-monospace, Consolas, monospace; background: var(--bg); border-radius: 6px; }
+pre { padding: 10px; overflow-x: auto; margin: 8px 0; white-space: pre-wrap; word-break: break-word; font-size: .85rem; }
+code { padding: 1px 4px; font-size: .9em; }
+.formula { font-family: Georgia, "Times New Roman", serif; font-size: 1.05rem; background: var(--bg); padding: 6px 12px; border-radius: 8px; display: inline-block; }
+.note { background: var(--warn-bg); color: var(--warn); padding: 10px 12px; border-radius: 8px; font-size: .92rem; }
+.callout { border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
+.callout h3 { margin-top: 0; }
+.fig { overflow-x: auto; margin: 10px 0; }
+.fig figcaption { color: var(--muted); font-size: .85rem; text-align: center; }
+figure { margin: 0; }
+svg.dg { display: block; width: 100%; min-width: 620px; height: auto; margin: 0 auto; }
+svg.dg text { font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--text); }
+svg.dg text.m { fill: var(--muted); }
+svg.dg text.s { font-size: 12.5px; }
+svg.dg text.b { font-weight: 700; }
+svg.dg .bx { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+svg.dg .bx.br { fill: var(--accent-soft); stroke: var(--accent); }
+svg.dg .bx.llm { fill: var(--warn-bg); stroke: var(--warn); }
+svg.dg .bx.ok { fill: var(--ok-bg); stroke: var(--ok); }
+svg.dg .bx.bad { fill: var(--bad-bg); stroke: var(--bad); }
+svg.dg .bx.pc { fill: none; stroke: var(--muted); stroke-dasharray: 3 5; }
+svg.dg .ln { stroke: var(--muted); stroke-width: 2; }
+svg.dg .ar { fill: var(--muted); }
+svg.dg .vq { stroke: var(--accent); stroke-width: 3.5; }
+svg.dg .va { stroke: var(--ok); stroke-width: 3.5; }
+svg.dg .vb { stroke: var(--bad); stroke-width: 3.5; }
+svg.dg .bar.br { fill: var(--accent); }
+svg.dg .bar.llm { fill: var(--warn); }
+svg.dg marker .ar { fill: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 5px; border: 1.5px solid; }
+.lg-br { background: var(--accent-soft); border-color: var(--accent); } .lg-llm { background: var(--warn-bg); border-color: var(--warn); }
+.lg-ok { background: var(--ok-bg); border-color: var(--ok); } .lg-bad { background: var(--bad-bg); border-color: var(--bad); }
+dl.gl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+dl.gl dt { font-weight: 700; } dl.gl dd { margin: 0; }
+@media (max-width: 640px) { dl.gl { grid-template-columns: 1fr; } }
+
+</style>
+</head>
+<body>
+<header>
+  <h1>¿Cómo funciona Agentes y RAG?</h1>
+  <p>Explicación paso a paso, con diagramas, de la página <a href="agentes.html">Agentes y RAG</a>. Pensada para exponerla en clase.</p>
+  <nav class="sitenav" aria-label="Secciones">
+    <a href="index.html">Clasificación MNIST: densa y convolucional</a>
+    <a href="senales.html">Regresión y series de tiempo</a>
+    <a href="agentes.html">Agentes y RAG</a>
+    <a href="agentes_explicacion.html" aria-current="page">¿Cómo funciona?</a>
+  </nav>
+</header>
+<main>
+<div class="panel">
+  <h2>Resumen en una frase</h2>
+  <p>Un modelo de lenguaje pequeño no sabe de circuitos con detalle y tiende a inventar. Esta página le <b>entrega primero las páginas correctas</b> de dos libros abiertos y solo entonces le pide que redacte la respuesta. Todo corre en tu equipo, sin servidor propio.</p>
+  <ul class="toc" aria-label="Contenido">
+    <li><a href="#s1">1. El problema y la idea de RAG</a></li>
+    <li><a href="#s2">2. Preparación</a></li>
+    <li><a href="#s3">3. Embedding y coseno</a></li>
+    <li><a href="#s4">4. Recorrido de una pregunta</a></li>
+    <li><a href="#s5">5. Los cuatro modos</a></li>
+    <li><a href="#s6">6. WebLLM por dentro</a></li>
+    <li><a href="#s7">7. WebLLM frente a Ollama</a></li>
+    <li><a href="#s8">8. Qué aporta este trabajo</a></li>
+    <li><a href="#s9">9. Glosario y explicación en 1 minuto</a></li>
+  </ul>
+  <div class="legend" style="margin-top:10px" aria-label="Colores de los diagramas">
+    <span><i class="lg-br"></i>se ejecuta en el navegador</span><span><i class="lg-llm"></i>modelo de lenguaje</span><span><i class="lg-ok"></i>resultado</span><span><i class="lg-bad"></i>riesgo o descartado</span>
+  </div>
+</div>
+
+<div class="panel" id="s1">
+  <h2>1. El problema y la idea de RAG</h2>
+  <p>Un modelo de lenguaje (LLM) solo conoce lo que vio al entrenarse. Si le preguntas algo que no recuerda bien, <b>no responde «no sé»: inventa</b> una respuesta con buen tono. Con modelos de 1 000 a 1 500 millones de parámetros, como los de esta página, ocurre a menudo.</p>
+  <p>La analogía es un examen. <b>A libro cerrado</b>, el estudiante responde de memoria y puede equivocarse sin darse cuenta. <b>A libro abierto</b>, busca las páginas relevantes, las lee y responde apoyándose en ellas. RAG (<i>Retrieval-Augmented Generation</i>) hace lo segundo: primero <b>recupera</b> y después <b>genera</b>.</p>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 280" role="img" aria-labelledby="d1-t d1-d">
+<title id="d1-t">Libro cerrado frente a libro abierto</title><desc id="d1-d">A la izquierda, el modelo responde solo con lo que memorizó y puede inventar. A la derecha, primero se recuperan las páginas relevantes de los libros y el modelo responde leyéndolas.</desc>
+<defs><marker id="d1-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="220" y="24" text-anchor="middle" class="t b">Examen a libro cerrado</text><text x="680" y="24" text-anchor="middle" class="t b">Examen a libro abierto (RAG)</text><rect x="40" y="50" width="150" height="70" rx="10" class="bx "/><text x="115.0" y="89.0" text-anchor="middle" class="t">Pregunta</text><rect x="250" y="50" width="170" height="70" rx="10" class="bx llm"/><text x="335.0" y="72.0" text-anchor="middle" class="t">Modelo de lenguaje</text><text x="335.0" y="89.0" text-anchor="middle" class="m s">solo recuerda lo que</text><text x="335.0" y="106.0" text-anchor="middle" class="m s">vio al entrenarse</text><line x1="190" y1="85" x2="250" y2="85" class="ln" marker-end="url(#d1-ah)"/><line x1="335" y1="120" x2="335" y2="160" class="ln" marker-end="url(#d1-ah)"/><rect x="230" y="160" width="210" height="60" rx="10" class="bx bad"/><text x="335.0" y="186.0" text-anchor="middle" class="t">Respuesta que puede ser</text><text x="335.0" y="202.0" text-anchor="middle" class="t">inventada (con aplomo)</text><rect x="470" y="50" width="120" height="70" rx="10" class="bx "/><text x="530.0" y="89.0" text-anchor="middle" class="t">Pregunta</text><rect x="470" y="160" width="120" height="70" rx="10" class="bx br"/><text x="530.0" y="184.0" text-anchor="middle" class="t">Libros:</text><text x="530.0" y="199.0" text-anchor="middle" class="m s">las páginas</text><text x="530.0" y="214.0" text-anchor="middle" class="m s">relevantes</text><line x1="590" y1="85" x2="640" y2="85" class="ln" marker-end="url(#d1-ah)"/><line x1="530" y1="160" x2="640" y2="112" class="ln" marker-end="url(#d1-ah)"/><rect x="640" y="50" width="220" height="70" rx="10" class="bx llm"/><text x="750.0" y="72.0" text-anchor="middle" class="t">Modelo de lenguaje</text><text x="750.0" y="89.0" text-anchor="middle" class="m s">lee esas páginas</text><text x="750.0" y="106.0" text-anchor="middle" class="m s">antes de contestar</text><line x1="750" y1="120" x2="750" y2="160" class="ln" marker-end="url(#d1-ah)"/><rect x="640" y="160" width="220" height="60" rx="10" class="bx ok"/><text x="750.0" y="186.0" text-anchor="middle" class="t">Respuesta apoyada en</text><text x="750.0" y="202.0" text-anchor="middle" class="t">páginas que se pueden citar</text><text x="450" y="262" text-anchor="middle" class="m s">RAG = Retrieval-Augmented Generation: primero se recuperan las páginas, después se redacta.</text></svg><figcaption>Figura 1. Libro cerrado frente a libro abierto.</figcaption></figure>
+  <p class="muted">Los «libros» son dos volúmenes abiertos de <i>Lessons In Electric Circuits</i> (Tony R. Kuphaldt, CC BY 4.0): el Vol. I (corriente continua) y el Vol. III (semiconductores).</p>
+</div>
+
+<div class="panel" id="s2">
+  <h2>2. Preparación (una sola vez)</h2>
+  <p>Antes de que exista la página, los PDF se transforman en algo que se pueda buscar. Esto lo hace el autor una vez; el visitante no repite nada de esto.</p>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 256" role="img" aria-labelledby="d2-t d2-d">
+<title id="d2-t">Preparación de los libros, una sola vez</title><desc id="d2-d">Dos PDF pasan a texto por página, se parten en trozos de 1000 caracteres con traslape de 150, cada trozo se convierte en un vector de 768 números y todo se guarda en rag_data.js. Hay 1286 trozos del volumen I y 1379 del volumen III, 2665 en total.</desc>
+<defs><marker id="d2-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="20" y="30" width="140" height="70" rx="10" class="bx "/><text x="90.0" y="61.0" text-anchor="middle" class="t">PDF Vol. I (DC)</text><text x="90.0" y="77.0" text-anchor="middle" class="m s">557 páginas</text><rect x="20" y="120" width="140" height="70" rx="10" class="bx "/><text x="90.0" y="151.0" text-anchor="middle" class="t">PDF Vol. III</text><text x="90.0" y="167.0" text-anchor="middle" class="m s">535 páginas</text><rect x="200" y="70" width="140" height="96" rx="10" class="bx "/><text x="270.0" y="106.0" text-anchor="middle" class="t">Texto por</text><text x="270.0" y="122.0" text-anchor="middle" class="t">página</text><text x="270.0" y="138.0" text-anchor="middle" class="m s">pypdf</text><rect x="380" y="70" width="140" height="96" rx="10" class="bx "/><text x="450.0" y="106.0" text-anchor="middle" class="t">Trozos de</text><text x="450.0" y="122.0" text-anchor="middle" class="t">1000 caracteres</text><text x="450.0" y="138.0" text-anchor="middle" class="m s">traslape de 150</text><rect x="560" y="70" width="140" height="96" rx="10" class="bx br"/><text x="630.0" y="106.0" text-anchor="middle" class="t">Embedding de</text><text x="630.0" y="122.0" text-anchor="middle" class="t">768 números</text><text x="630.0" y="138.0" text-anchor="middle" class="m s">nomic-embed-text-v1.5</text><rect x="740" y="70" width="140" height="96" rx="10" class="bx ok"/><text x="810.0" y="106.0" text-anchor="middle" class="t">rag_data.js</text><text x="810.0" y="122.0" text-anchor="middle" class="m s">texto + vectores</text><text x="810.0" y="138.0" text-anchor="middle" class="m s">4.99 MB</text><line x1="160" y1="65" x2="200" y2="100" class="ln" marker-end="url(#d2-ah)"/><line x1="160" y1="155" x2="200" y2="135" class="ln" marker-end="url(#d2-ah)"/><line x1="340" y1="118.0" x2="380" y2="118.0" class="ln" marker-end="url(#d2-ah)"/><line x1="520" y1="118.0" x2="560" y2="118.0" class="ln" marker-end="url(#d2-ah)"/><line x1="700" y1="118.0" x2="740" y2="118.0" class="ln" marker-end="url(#d2-ah)"/><text x="450" y="215" text-anchor="middle" class="t b">1286 + 1379 = 2665 trozos</text><text x="450" y="238" text-anchor="middle" class="m s">Se hace una sola vez, en el equipo del autor (Python y Node). El navegador solo descarga rag_data.js.</text></svg><figcaption>Figura 2. De los PDF a <code>rag_data.js</code>.</figcaption></figure>
+  <ol>
+    <li><b>PDF a páginas.</b> Se extrae el texto página por página: 557 páginas del Vol. I y 535 del Vol. III.</li>
+    <li><b>Páginas a trozos.</b> Cada página se parte en trozos de 1000 caracteres con 150 de traslape, igual que en el cuaderno de clase, para que ninguna idea quede cortada sin contexto. Resultado: <b>1286 trozos</b> del Vol. I (<code>circuitos</code>) y <b>1379</b> del Vol. III (<code>dispositivos</code>), <b>2665</b> en total.</li>
+    <li><b>Trozos a vectores.</b> Un modelo de embeddings, <code>nomic-embed-text-v1.5</code>, convierte cada trozo en 768 números (ver sección 3).</li>
+    <li><b>Guardado.</b> El texto y los vectores van a <code>rag_data.js</code> (4.99 MB; 2.14 MB al comprimirlo con gzip). Cada número se guarda como un entero de 8 bits (<code>int8</code>: <code>round(v·127)</code>, en base64). Así los vectores ocupan 2 046 720 bytes (2665 × 768), una cuarta parte de lo que ocuparían en decimales de 32 bits, con un error máximo medido de 0.0039 por número.</li>
+  </ol>
+</div>
+
+<div class="panel" id="s3">
+  <h2>3. Qué es un embedding y la similitud coseno</h2>
+  <p>Un <b>embedding</b> es una lista de números (768 aquí) que representa el significado de un texto: textos que hablan de lo mismo quedan «apuntando» en direcciones parecidas. No se dibuja un espacio de 768 dimensiones, pero sí se puede ver la idea en 2.</p>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 310" role="img" aria-labelledby="d3-t d3-d">
+<title id="d3-t">Ilustración de la similitud coseno</title><desc id="d3-d">Tres flechas desde el origen en un plano de dos dimensiones: la pregunta, un trozo parecido con ángulo pequeño y un trozo distinto con ángulo grande. Es solo una ilustración; el espacio real tiene 768 dimensiones.</desc>
+<defs><marker id="d3-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<line x1="60" y1="260" x2="460" y2="260" class="ln" marker-end="url(#d3-ah)"/><line x1="60" y1="260" x2="60" y2="30" class="ln" marker-end="url(#d3-ah)"/><text x="470" y="276" text-anchor="end" class="m s">dimensión 1</text><text x="70" y="26" text-anchor="start" class="m s">dimensión 2</text><line x1="60" y1="260" x2="400" y2="120" class="vq" marker-end="url(#d3-ah)"/><line x1="60" y1="260" x2="360" y2="160" class="va" marker-end="url(#d3-ah)"/><line x1="60" y1="260" x2="130" y2="50" class="vb" marker-end="url(#d3-ah)"/><text x="408" y="114" text-anchor="start" class="t b">pregunta</text><text x="368" y="168" text-anchor="start" class="t">trozo A (parecido)</text><text x="140" y="48" text-anchor="start" class="t">trozo B (distinto)</text><text x="210" y="248" text-anchor="start" class="m s">θ pequeño entre pregunta y A</text><text x="96" y="214" text-anchor="start" class="m s">θ grande</text><text x="260" y="296" text-anchor="middle" class="m s">Ilustración en 2 dimensiones. El espacio real tiene 768.</text><rect x="540" y="40" width="340" height="210" rx="10" class="bx "/><text x="710.0" y="69.0" text-anchor="middle" class="t">Cuanto menor el ángulo,</text><text x="710.0" y="89.0" text-anchor="middle" class="t">más parecidos los textos.</text><text x="710.0" y="109.0" text-anchor="middle" class="t"></text><text x="710.0" y="129.0" text-anchor="middle" class="m">coseno = 1: misma dirección</text><text x="710.0" y="149.0" text-anchor="middle" class="m">coseno ≈ 0: nada que ver</text><text x="710.0" y="169.0" text-anchor="middle" class="t"></text><text x="710.0" y="189.0" text-anchor="middle" class="t">Se calcula con todos los trozos</text><text x="710.0" y="209.0" text-anchor="middle" class="t">y se toman los 4 más cercanos</text><text x="710.0" y="229.0" text-anchor="middle" class="t">(top-k, k = 4).</text></svg><figcaption>Figura 3. Ilustración en 2 dimensiones (el espacio real tiene 768). Las posiciones están dibujadas a mano, no son datos.</figcaption></figure>
+  <p>Para medir qué tan parecidos son dos textos se usa el ángulo entre sus vectores, mediante la <b>similitud coseno</b>:</p>
+  <p><span class="formula">cos θ = (a · b) / (‖a‖ · ‖b‖)</span></p>
+  <p>El numerador multiplica los vectores número a número y suma; el denominador divide por sus longitudes para que solo cuente la dirección. La búsqueda calcula este valor entre la pregunta y los 2 665 trozos y se queda con los <b>4 mayores</b> (<i>top-k</i> con k = 4).</p>
+  <p class="muted">Dato medido: la pregunta sobre la ley de Kirchhoff, escrita en español, dio similitudes de 0.58 contra los libros (en inglés); la misma idea escrita en inglés («law of kirchhoff voltage») dio de 0.77 a 0.82. Por eso el agente escribe sus consultas en inglés.</p>
+</div>
+
+<div class="panel" id="s4">
+  <h2>4. El recorrido de una pregunta</h2>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 292" role="img" aria-labelledby="d4-t d4-d">
+<title id="d4-t">El recorrido de una pregunta</title><desc id="d4-d">La pregunta se convierte en un vector, se compara con los vectores de los trozos, se toman los cuatro más cercanos y se entregan a un modelo de lenguaje que redacta la respuesta. Los tres primeros pasos corren siempre en el navegador; el redactor es WebLLM u Ollama.</desc>
+<defs><marker id="d4-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="20" y="60" width="128" height="120" rx="10" class="bx "/><text x="84.0" y="107.0" text-anchor="middle" class="t">en español</text><text x="84.0" y="124.0" text-anchor="middle" class="m s">«¿Qué establece la ley</text><text x="84.0" y="141.0" text-anchor="middle" class="m s">de voltaje de Kirchhoff?»</text><text x="84.0" y="48" text-anchor="middle" class="t b">Pregunta</text><rect x="174" y="60" width="128" height="120" rx="10" class="bx br"/><text x="238.0" y="107.0" text-anchor="middle" class="t">de la pregunta</text><text x="238.0" y="124.0" text-anchor="middle" class="m s">prefijo</text><text x="238.0" y="141.0" text-anchor="middle" class="m s">«search_query: »</text><text x="238.0" y="48" text-anchor="middle" class="t b">1. Embedding</text><line x1="148" y1="120.0" x2="174" y2="120.0" class="ln" marker-end="url(#d4-ah)"/><rect x="328" y="60" width="128" height="120" rx="10" class="bx br"/><text x="392.0" y="107.0" text-anchor="middle" class="t">contra los 2 665</text><text x="392.0" y="124.0" text-anchor="middle" class="t">vectores</text><text x="392.0" y="141.0" text-anchor="middle" class="m s">del índice</text><text x="392.0" y="48" text-anchor="middle" class="t b">2. Coseno</text><line x1="302" y1="120.0" x2="328" y2="120.0" class="ln" marker-end="url(#d4-ah)"/><rect x="482" y="60" width="128" height="120" rx="10" class="bx br"/><text x="546.0" y="107.0" text-anchor="middle" class="t">los 4 trozos más</text><text x="546.0" y="124.0" text-anchor="middle" class="t">cercanos, con</text><text x="546.0" y="141.0" text-anchor="middle" class="t">su página</text><text x="546.0" y="48" text-anchor="middle" class="t b">3. Top-4</text><line x1="456" y1="120.0" x2="482" y2="120.0" class="ln" marker-end="url(#d4-ah)"/><rect x="636" y="60" width="128" height="120" rx="10" class="bx llm"/><text x="700.0" y="107.0" text-anchor="middle" class="t">modelo de</text><text x="700.0" y="124.0" text-anchor="middle" class="t">lenguaje</text><text x="700.0" y="141.0" text-anchor="middle" class="m s">WebLLM u Ollama</text><text x="700.0" y="48" text-anchor="middle" class="t b">4. Redactor</text><line x1="610" y1="120.0" x2="636" y2="120.0" class="ln" marker-end="url(#d4-ah)"/><rect x="790" y="60" width="128" height="120" rx="10" class="bx ok"/><text x="854.0" y="115.5" text-anchor="middle" class="t">en español,</text><text x="854.0" y="132.5" text-anchor="middle" class="t">2 o 3 frases</text><text x="854.0" y="48" text-anchor="middle" class="t b">Respuesta</text><line x1="764" y1="120.0" x2="790" y2="120.0" class="ln" marker-end="url(#d4-ah)"/><rect x="168" y="202" width="448" height="8" rx="4" class="bar br"/><text x="392.0" y="232" text-anchor="middle" class="t">Siempre se ejecuta en el navegador (JavaScript propio y transformers.js)</text><rect x="630" y="202" width="140" height="8" rx="4" class="bar llm"/><text x="700.0" y="232" text-anchor="middle" class="t">Redactor</text><text x="700.0" y="250" text-anchor="middle" class="m s">(navegador con GPU</text><text x="700.0" y="266" text-anchor="middle" class="m s">o Ollama local)</text></svg><figcaption>Figura 4. Pasos de una pregunta en modo RAG.</figcaption></figure>
+  <ol>
+    <li>La pregunta se convierte en un vector con el <b>mismo modelo</b> que indexó los libros, anteponiendo el prefijo <code>search_query: </code> (los trozos se indexaron con <code>search_document: </code>). Si los modelos fueran distintos, los vectores no serían comparables.</li>
+    <li>Se calcula el coseno contra los 2 665 vectores y se toman los 4 trozos más cercanos, con su página.</li>
+    <li>Un modelo de lenguaje, el <b>redactor</b>, recibe esos 4 trozos y la pregunta y escribe la respuesta en español.</li>
+  </ol>
+  <p>Los pasos 1 a 3 siempre corren en el navegador, con JavaScript propio y la biblioteca transformers.js para el embedding. Solo el redactor puede estar fuera de la pestaña: dentro con WebLLM, o en tu equipo con Ollama (secciones 6 y 7).</p>
+</div>
+
+<div class="panel" id="s5">
+  <h2>5. Los cuatro modos</h2>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 304" role="img" aria-labelledby="d5a-t d5a-d">
+<title id="d5a-t">Los cuatro modos</title><desc id="d5a-d">Cuatro columnas. Clásico entrega al modelo los cuatro primeros trozos. RAG busca los cuatro trozos más cercanos. Agentic RAG con una herramienta y con dos herramientas deja que el modelo decida qué buscar y termina con una llamada final con los trozos recuperados.</desc>
+<defs><marker id="d5a-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="120.0" y="22" text-anchor="middle" class="t b">Clásico</text><rect x="20" y="40" width="200" height="56" rx="10" class="bx "/><text x="120.0" y="64.0" text-anchor="middle" class="t">4 primeros trozos</text><text x="120.0" y="80.0" text-anchor="middle" class="t">del Vol. I (sin buscar)</text><line x1="120.0" y1="96" x2="120.0" y2="116" class="ln" marker-end="url(#d5a-ah)"/><rect x="20" y="116" width="200" height="56" rx="10" class="bx llm"/><text x="120.0" y="148.0" text-anchor="middle" class="t">Modelo redacta</text><text x="344.0" y="22" text-anchor="middle" class="t b">RAG</text><rect x="244" y="40" width="200" height="56" rx="10" class="bx br"/><text x="344.0" y="64.0" text-anchor="middle" class="t">Búsqueda top-4</text><text x="344.0" y="80.0" text-anchor="middle" class="t">en los dos volúmenes</text><line x1="344.0" y1="96" x2="344.0" y2="116" class="ln" marker-end="url(#d5a-ah)"/><rect x="244" y="116" width="200" height="56" rx="10" class="bx llm"/><text x="344.0" y="148.0" text-anchor="middle" class="t">Modelo redacta</text><text x="568.0" y="22" text-anchor="middle" class="t b">Agentic RAG, 1 herramienta</text><rect x="468" y="40" width="200" height="56" rx="10" class="bx llm"/><text x="568.0" y="64.0" text-anchor="middle" class="t">Modelo decide qué</text><text x="568.0" y="80.0" text-anchor="middle" class="t">buscar (hasta 4 vueltas)</text><line x1="568.0" y1="96" x2="568.0" y2="116" class="ln" marker-end="url(#d5a-ah)"/><rect x="468" y="116" width="200" height="56" rx="10" class="bx br"/><text x="568.0" y="140.0" text-anchor="middle" class="t">1 herramienta:</text><text x="568.0" y="156.0" text-anchor="middle" class="t">ambos volúmenes</text><line x1="568.0" y1="172" x2="568.0" y2="192" class="ln" marker-end="url(#d5a-ah)"/><rect x="468" y="192" width="200" height="56" rx="10" class="bx llm"/><text x="568.0" y="216.0" text-anchor="middle" class="t">Llamada final</text><text x="568.0" y="232.0" text-anchor="middle" class="t">con los trozos</text><text x="792.0" y="22" text-anchor="middle" class="t b">Agentic RAG, 2 herramientas</text><rect x="692" y="40" width="200" height="56" rx="10" class="bx llm"/><text x="792.0" y="64.0" text-anchor="middle" class="t">Modelo decide qué</text><text x="792.0" y="80.0" text-anchor="middle" class="t">buscar (hasta 4 vueltas)</text><line x1="792.0" y1="96" x2="792.0" y2="116" class="ln" marker-end="url(#d5a-ah)"/><rect x="692" y="116" width="200" height="56" rx="10" class="bx br"/><text x="792.0" y="140.0" text-anchor="middle" class="t">2 herramientas:</text><text x="792.0" y="156.0" text-anchor="middle" class="t">Vol. I o Vol. III</text><line x1="792.0" y1="172" x2="792.0" y2="192" class="ln" marker-end="url(#d5a-ah)"/><rect x="692" y="192" width="200" height="56" rx="10" class="bx llm"/><text x="792.0" y="216.0" text-anchor="middle" class="t">Llamada final</text><text x="792.0" y="232.0" text-anchor="middle" class="t">con los trozos</text><text x="120.0" y="278.5" text-anchor="middle" class="m s">Casi nunca basta:</text><text x="120.0" y="293.5" text-anchor="middle" class="m s">son portada y créditos.</text><text x="344.0" y="278.5" text-anchor="middle" class="m s">Decide el código:</text><text x="344.0" y="293.5" text-anchor="middle" class="m s">siempre busca una vez.</text><text x="568.0" y="278.5" text-anchor="middle" class="m s">Decide el modelo:</text><text x="568.0" y="293.5" text-anchor="middle" class="m s">qué y cuántas veces.</text><text x="792.0" y="278.5" text-anchor="middle" class="m s">Decide el modelo:</text><text x="792.0" y="293.5" text-anchor="middle" class="m s">qué herramienta y consulta.</text></svg><figcaption>Figura 5. Los cuatro modos de la página.</figcaption></figure>
+  <div class="table-wrap"><table>
+    <tr><th>Modo</th><th>Quién decide qué buscar</th><th>Analogía</th></tr>
+    <tr><td>Clásico</td><td>Nadie: no busca; el modelo recibe los 4 primeros trozos del Vol. I (portada y créditos)</td><td>Estudiar solo las primeras páginas del libro</td></tr>
+    <tr><td>RAG</td><td>El código: siempre una búsqueda con la pregunta, en los dos volúmenes</td><td>Llevar al examen las 4 páginas más parecidas a la pregunta</td></tr>
+    <tr><td>Agentic RAG, 1 herramienta</td><td>El modelo: elige la consulta y puede buscar varias veces (hasta 4 vueltas) con <code>BUSCAR_EN_CIRCUITOS_Y_DISPOSITIVOS</code></td><td>Un estudiante que decide qué buscar en un solo índice</td></tr>
+    <tr><td>Agentic RAG, 2 herramientas</td><td>El modelo: elige además el volumen, <code>BUSCAR_EN_CIRCUITOS</code> o <code>BUSCAR_EN_DISPOSITIVOS</code></td><td>El mismo estudiante con dos libros distintos en la mesa</td></tr>
+  </table></div>
+
+  <h3>El bucle del agente</h3>
+  <p>El cuaderno de clase usa <i>tool calling</i> de LangChain. Aquí el protocolo es manual: se le pide al modelo que responda <b>solo con un objeto JSON</b>, de una de dos formas.</p>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 346" role="img" aria-labelledby="d5b-t d5b-d">
+<title id="d5b-t">El bucle del agente</title><desc id="d5b-d">El modelo emite una acción en JSON, el navegador busca y devuelve cuatro trozos como observación, y el modelo vuelve a decidir, hasta cuatro vueltas. Su borrador se descarta; una llamada final aparte, con todos los trozos recuperados, produce la respuesta que se muestra.</desc>
+<defs><marker id="d5b-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="30" y="50" width="170" height="80" rx="10" class="bx llm"/><text x="115.0" y="77.0" text-anchor="middle" class="t">Modelo (agente)</text><text x="115.0" y="94.0" text-anchor="middle" class="m s">lee la pregunta</text><text x="115.0" y="111.0" text-anchor="middle" class="m s">y las observaciones</text><rect x="270" y="20" width="190" height="56" rx="10" class="bx "/><text x="365.0" y="44.0" text-anchor="middle" class="t">Acción en JSON</text><text x="365.0" y="60.0" text-anchor="middle" class="m s">{herramienta, consulta}</text><rect x="270" y="110" width="190" height="56" rx="10" class="bx br"/><text x="365.0" y="134.0" text-anchor="middle" class="t">Búsqueda en el navegador</text><text x="365.0" y="150.0" text-anchor="middle" class="m s">coseno + top-4</text><rect x="530" y="110" width="170" height="56" rx="10" class="bx br"/><text x="615.0" y="134.0" text-anchor="middle" class="t">Observación</text><text x="615.0" y="150.0" text-anchor="middle" class="m s">4 trozos con página</text><line x1="200" y1="80" x2="270" y2="52" class="ln" marker-end="url(#d5b-ah)"/><line x1="365" y1="76" x2="365" y2="110" class="ln" marker-end="url(#d5b-ah)"/><line x1="460" y1="138" x2="530" y2="138" class="ln" marker-end="url(#d5b-ah)"/><path d="M 615 166 L 615 204 L 80 204 L 80 130" class="ln" fill="none" marker-end="url(#d5b-ah)"/><text x="350" y="196" text-anchor="middle" class="t b">vuelve al modelo: hasta 4 vueltas</text><rect x="30" y="262" width="170" height="66" rx="10" class="bx bad" stroke-dasharray="6 4"/><text x="115.0" y="283.0" text-anchor="middle" class="t">Borrador del agente</text><text x="115.0" y="299.0" text-anchor="middle" class="m s">se muestra en el rastro</text><text x="115.0" y="315.0" text-anchor="middle" class="m s">pero se descarta</text><line x1="150" y1="130" x2="150" y2="262" class="ln" stroke-dasharray="5 4" marker-end="url(#d5b-ah)"/><text x="232" y="244" text-anchor="start" class="m s">al dar una respuesta o agotar las vueltas</text><rect x="270" y="262" width="290" height="66" rx="10" class="bx llm"/><text x="415.0" y="283.0" text-anchor="middle" class="t">Llamada final fundamentada</text><text x="415.0" y="299.0" text-anchor="middle" class="m s">todos los trozos recuperados, sin repetir</text><text x="415.0" y="315.0" text-anchor="middle" class="m s">+ cierre según el modelo (Qwen o Llama)</text><line x1="200" y1="295" x2="270" y2="295" class="ln" stroke-dasharray="5 4" marker-end="url(#d5b-ah)"/><rect x="640" y="262" width="230" height="66" rx="10" class="bx ok"/><text x="755.0" y="290.5" text-anchor="middle" class="t">Respuesta final</text><text x="755.0" y="307.5" text-anchor="middle" class="m s">la única que se muestra</text><line x1="560" y1="295" x2="640" y2="295" class="ln" marker-end="url(#d5b-ah)"/></svg><figcaption>Figura 6. Un agente decide, busca, observa y, al final, una llamada aparte redacta la respuesta.</figcaption></figure>
+  <p>Ejemplo real (Qwen2.5 1.5B por Ollama, pregunta «¿Qué establece la ley de voltaje de Kirchhoff?»):</p>
+<pre>{"herramienta": "BUSCAR_EN_CIRCUITOS", "consulta": "law of kirchhoff voltage"}</pre>
+  <p>El navegador ejecutó la búsqueda y devolvió como observación 4 trozos, de las páginas 191, 348, 189 y 197 del PDF (similitudes 0.821, 0.777, 0.774 y 0.769). El modelo entonces respondió con un borrador:</p>
+<pre>{"respuesta_final": "La ley de voltaje de Kirchhoff establece que la suma algebraica de todas las voltajes en un circuito cerrado debe ser cero."}</pre>
+  <p>Ese borrador <b>no se muestra como respuesta</b>. Una llamada final aparte, con todos los trozos recuperados (sin repetir) y una instrucción de cierre, produce la respuesta visible. Dos reglas más del bucle: una respuesta dada antes de buscar se rechaza una vez («no puedes responder de memoria») y, si el modelo no logra un JSON válido, se pasa a la llamada final con una recuperación directa.</p>
+
+  <h3>Qué significan las etiquetas del rastro en la página</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Etiqueta</th><th>Qué es</th></tr>
+    <tr><td><b>Modelo</b></td><td>Texto crudo que devolvió el modelo en esa iteración (normalmente el JSON)</td></tr>
+    <tr><td><b>Acción</b></td><td>Herramienta y consulta que el modelo pidió ejecutar</td></tr>
+    <tr><td><b>Fragmentos</b></td><td>Los trozos recuperados, con página, volumen y similitud (se despliegan al pulsar)</td></tr>
+    <tr><td><b>Contexto</b></td><td>Solo en modo Clásico: los 4 primeros trozos del Vol. I que se entregan al modelo</td></tr>
+    <tr><td><b>JSON inválido</b></td><td>El modelo no siguió el formato, o respondió sin buscar, o pidió una herramienta que no existe</td></tr>
+    <tr><td><b>Respaldo</b></td><td>El agente no logró una acción válida; la respuesta se genera con lo ya recuperado o con una búsqueda directa</td></tr>
+    <tr><td><b>Borrador descartado</b></td><td>Lo que el agente quiso responder; queda a la vista, pero no es la respuesta</td></tr>
+    <tr><td><b>Respuesta con fragmentos</b></td><td>La segunda llamada al modelo, con los trozos únicos recuperados</td></tr>
+    <tr><td><b>Detenido</b></td><td>Se agotaron las 4 iteraciones sin respuesta del agente</td></tr>
+    <tr><td><b>Respuesta final</b></td><td>El texto que aparece en el recuadro «Respuesta»</td></tr>
+  </table></div>
+</div>
+
+<div class="panel" id="s6">
+  <h2>6. WebLLM por dentro</h2>
+  <p><b>WebLLM</b> (proyecto MLC) ejecuta el modelo de lenguaje <i>dentro de la pestaña</i>, sin servidor. Depende de <b>WebGPU</b>, la interfaz del navegador para usar la GPU en cálculo general.</p>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 300" role="img" aria-labelledby="d6-t d6-d">
+<title id="d6-t">WebLLM por dentro</title><desc id="d6-d">Un modelo compilado de antemano a shaders WebGPU y WebAssembly se descarga una vez, queda en la caché del navegador, se carga en la memoria de la GPU y WebGPU genera el texto token a token.</desc>
+<defs><marker id="d6-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="20" y="20" width="860" height="56" rx="10" class="bx " stroke-dasharray="6 4"/><text x="450.0" y="43.5" text-anchor="middle" class="t">Compilación (hecha de antemano por MLC con Apache TVM)</text><text x="450.0" y="60.5" text-anchor="middle" class="m s">el modelo se traduce a shaders de WebGPU y a un módulo WebAssembly</text><rect x="20" y="120" width="160" height="110" rx="10" class="bx "/><text x="100.0" y="155.0" text-anchor="middle" class="t">Descarga</text><text x="100.0" y="171.0" text-anchor="middle" class="m s">pesos en 4 bits</text><text x="100.0" y="187.0" text-anchor="middle" class="m s">Qwen 2.5 1.5B ≈ 880 MB</text><text x="100.0" y="203.0" text-anchor="middle" class="m s">Llama 3.2 1B ≈ 705 MB</text><rect x="190" y="120" width="160" height="110" rx="10" class="bx "/><text x="270.0" y="155.0" text-anchor="middle" class="t">Caché del</text><text x="270.0" y="171.0" text-anchor="middle" class="t">navegador</text><text x="270.0" y="187.0" text-anchor="middle" class="m s">las siguientes veces</text><text x="270.0" y="203.0" text-anchor="middle" class="m s">no se descarga</text><line x1="180" y1="175.0" x2="190" y2="175.0" class="ln" marker-end="url(#d6-ah)"/><rect x="360" y="120" width="160" height="110" rx="10" class="bx br"/><text x="440.0" y="163.0" text-anchor="middle" class="t">Memoria de la GPU</text><text x="440.0" y="179.0" text-anchor="middle" class="m s">≈ 1.6 GB (Qwen)</text><text x="440.0" y="195.0" text-anchor="middle" class="m s">≈ 1.1 GB (Llama)</text><line x1="350" y1="175.0" x2="360" y2="175.0" class="ln" marker-end="url(#d6-ah)"/><rect x="530" y="120" width="160" height="110" rx="10" class="bx br"/><text x="610.0" y="163.0" text-anchor="middle" class="t">WebGPU</text><text x="610.0" y="179.0" text-anchor="middle" class="m s">ejecuta los shaders</text><text x="610.0" y="195.0" text-anchor="middle" class="m s">cálculo en f16</text><line x1="520" y1="175.0" x2="530" y2="175.0" class="ln" marker-end="url(#d6-ah)"/><rect x="700" y="120" width="160" height="110" rx="10" class="bx ok"/><text x="780.0" y="155.0" text-anchor="middle" class="t">Texto generado</text><text x="780.0" y="171.0" text-anchor="middle" class="m s">token a token</text><text x="780.0" y="187.0" text-anchor="middle" class="m s">hasta completar</text><text x="780.0" y="203.0" text-anchor="middle" class="m s">la respuesta</text><line x1="690" y1="175.0" x2="700" y2="175.0" class="ln" marker-end="url(#d6-ah)"/><line x1="450" y1="76" x2="610" y2="120" class="ln" stroke-dasharray="5 4" marker-end="url(#d6-ah)"/><text x="450" y="262" text-anchor="middle" class="t">q4f16_1: pesos cuantizados a 4 bits y cálculo en coma flotante de 16 bits (f16).</text><text x="450" y="284" text-anchor="middle" class="m s">Todo ocurre en la pestaña: ninguna pregunta sale hacia un servidor.</text></svg><figcaption>Figura 7. Del modelo compilado al texto generado.</figcaption></figure>
+  <ul>
+    <li><b>Compilación previa.</b> MLC, apoyado en Apache TVM, traduce el modelo a programas de GPU (<i>shaders</i> de WebGPU) y a un módulo WebAssembly. Eso ya viene hecho; el navegador no compila nada.</li>
+    <li><b>Cuantización <code>q4f16_1</code>.</b> Los pesos se guardan con 4 bits cada uno (en vez de 16 o 32) y el cálculo se hace en coma flotante de 16 bits. Por eso Qwen 2.5 1.5B baja ≈ 880 MB y Llama 3.2 1B ≈ 705 MB, y necesitan ≈ 1.6 y ≈ 1.1 GB de memoria de GPU (tamaños de la configuración de la página).</li>
+    <li><b>Caché.</b> La descarga ocurre una vez; después los archivos quedan en la caché del navegador.</li>
+    <li><b>Generación token a token.</b> El modelo predice una pieza de texto (<i>token</i>) a la vez, y cada una depende de las anteriores, hasta completar la respuesta.</li>
+    <li><b>API parecida a la de OpenAI.</b> Desde JavaScript se usa <code>engine.chat.completions.create({ messages, temperature: 0.1, stream: false })</code>; es la misma forma de llamar que tiene Ollama por <code>/api/chat</code>, por eso el resto del programa no distingue cuál de las dos es.</li>
+  </ul>
+</div>
+
+<div class="panel" id="s7">
+  <h2>7. WebLLM frente a Ollama</h2>
+  <figure class="fig"><svg class="dg" viewBox="0 0 900 304" role="img" aria-labelledby="d7-t d7-d">
+<title id="d7-t">Dónde corre cada opción</title><desc id="d7-d">GitHub Pages solo entrega archivos estáticos. En el computador del visitante, el navegador ejecuta la página y la búsqueda; el modelo puede correr dentro del navegador con WebLLM o en un proceso aparte, Ollama, en localhost:11434, al que el navegador llega con fetch si Ollama permite el origen.</desc>
+<defs><marker id="d7-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect x="20" y="70" width="190" height="90" rx="10" class="bx "/><text x="115.0" y="95.0" text-anchor="middle" class="t">GitHub Pages</text><text x="115.0" y="111.0" text-anchor="middle" class="m s">solo sirve archivos</text><text x="115.0" y="127.0" text-anchor="middle" class="m s">(HTML, JS, rag_data.js)</text><text x="115.0" y="143.0" text-anchor="middle" class="m s">no corre ningún modelo</text><rect x="290" y="20" width="590" height="270" rx="14" class="bx pc"/><text x="585" y="44" text-anchor="middle" class="t b">Tu computador (el de quien abre la página)</text><rect x="310" y="60" width="270" height="215" rx="12" class="bx br"/><text x="445" y="82" text-anchor="middle" class="t b">Navegador</text><rect x="325" y="96" width="240" height="52" rx="10" class="bx "/><text x="445.0" y="118.0" text-anchor="middle" class="t">Página + búsqueda</text><text x="445.0" y="134.0" text-anchor="middle" class="m s">JavaScript propio</text><rect x="325" y="160" width="240" height="100" rx="10" class="bx llm"/><text x="445.0" y="188.5" text-anchor="middle" class="t">WebLLM</text><text x="445.0" y="205.5" text-anchor="middle" class="m s">modelo en la GPU</text><text x="445.0" y="222.5" text-anchor="middle" class="m s">necesita WebGPU</text><text x="445.0" y="239.5" text-anchor="middle" class="m s">descarga ≈ 0.7 a 0.9 GB</text><rect x="640" y="96" width="220" height="164" rx="10" class="bx llm"/><text x="750.0" y="144.0" text-anchor="middle" class="t">Ollama</text><text x="750.0" y="163.0" text-anchor="middle" class="m s">proceso aparte</text><text x="750.0" y="182.0" text-anchor="middle" class="m s">localhost:11434</text><text x="750.0" y="201.0" text-anchor="middle" class="m s">CPU o GPU del equipo</text><text x="750.0" y="220.0" text-anchor="middle" class="m s">ollama pull del modelo</text><line x1="210" y1="115" x2="310" y2="115" class="ln" marker-end="url(#d7-ah)"/><text x="262" y="100" text-anchor="middle" class="m s">descarga</text><line x1="565" y1="122" x2="640" y2="122" class="ln" marker-end="url(#d7-ah)"/><text x="603" y="108" text-anchor="middle" class="m s">fetch</text><text x="603" y="288" text-anchor="middle" class="m s"></text><text x="750" y="282" text-anchor="middle" class="t">exige OLLAMA_ORIGINS</text></svg><figcaption>Figura 8. Dónde corre cada parte. «localhost» es siempre el equipo de quien abre la página.</figcaption></figure>
+  <div class="table-wrap"><table>
+    <tr><th></th><th>WebLLM</th><th>Ollama</th></tr>
+    <tr><td>Dónde corre el modelo</td><td>Dentro de la pestaña, en la GPU</td><td>En un proceso aparte de tu equipo (CPU o GPU)</td></tr>
+    <tr><td>Requisito</td><td>WebGPU y una GPU compatible</td><td>Tener Ollama instalado y un modelo descargado (<code>ollama pull</code>)</td></tr>
+    <tr><td>Descarga</td><td>Desde el navegador, ≈ 0.7 a 0.9 GB, con barra de progreso</td><td>Con <code>ollama pull</code>, fuera de la página</td></tr>
+    <tr><td>Configuración</td><td>Ninguna</td><td>Permitir el origen de la página (<code>OLLAMA_ORIGINS</code>)</td></tr>
+  </table></div>
+  <h3>Por qué «localhost» es tu propio equipo</h3>
+  <p>La página está en GitHub Pages, pero el código se ejecuta en <i>tu</i> navegador. Cuando ese código pide <code>http://localhost:11434</code>, «localhost» significa <i>tu</i> computador, no el de GitHub. Por eso la página puede hablar con tu Ollama, y por eso nadie más puede usarlo desde la web.</p>
+  <h3>Por qué hace falta <code>OLLAMA_ORIGINS</code></h3>
+  <p>Un navegador no deja que una página de un origen (<code>https://jmontoyaor.github.io</code>) lea respuestas de otro (<code>http://localhost:11434</code>) si este no lo permite (política CORS). Ollama, por defecto, solo acepta ciertos orígenes. Comprobado: sin <code>OLLAMA_ORIGINS</code>, Ollama respondió <b>403</b> al origen de GitHub Pages; con <code>OLLAMA_ORIGINS="https://jmontoyaor.github.io,http://localhost:*,http://127.0.0.1:*"</code> respondió <b>200</b> con la cabecera de permiso. La página distingue «Ollama no corre» de «corre pero rechaza el origen» y muestra el comando para cada sistema.</p>
+</div>
+
+<div class="panel" id="s8">
+  <h2>8. Qué aporta este trabajo frente al cuaderno</h2>
+  <p>El cuaderno de clase (Prof. Diego A. Pérez) muestra un agente clásico, RAG y Agentic RAG con LangChain, Chroma y Ollama en Colab. Esta página conserva esa estructura y cambia cinco cosas:</p>
+  <ul>
+    <li><b>Sin servidor.</b> Los libros se indexan antes (<code>rag_data.js</code>) y la búsqueda es JavaScript en el navegador, en lugar de una base Chroma en Colab.</li>
+    <li><b>Protocolo JSON manual</b> en vez del <i>tool calling</i> de LangChain, para que cualquier modelo pequeño pueda usarse, tanto en WebLLM como en Ollama.</li>
+    <li><b>Respuesta final fundamentada.</b> El agente solo decide qué buscar; la respuesta visible sale de una llamada aparte con los trozos recuperados. Así se evita lo que se observó sin ella: un agente que, ante «¿Cuál es la capital de Francia?», respondió «París» de memoria.</li>
+    <li><b>Rastro visible</b> de cada paso (equivalente a <code>verbose=True</code>), con las páginas citadas.</li>
+    <li><b>Instrucción final calibrada por modelo.</b> Con Llama 3.2 1B, una regla de alcance escrita como orden absoluta hacía que el modelo copiara la frase de rechazo aunque tuviera 7 fragmentos sobre Kirchhoff. La instrucción de cierre se ajustó por modelo y se midió con 4 preguntas del tema y 3 fuera de él (Francia, receta de arepas, mundial de 2014), una ejecución por pregunta:</li>
+  </ul>
+  <div class="table-wrap"><table>
+    <tr><th>Cierre</th><th>Llama 3.2 1B</th><th>Qwen2.5 1.5B</th></tr>
+    <tr><td><i>lenient</i>: «responde con los fragmentos; solo si no tienen nada que ver, rechaza»</td><td>5 de 7</td><td>6 de 7 (rechazó la pregunta del diodo)</td></tr>
+    <tr><td><i>explicit</i>: «primero decide si la pregunta es de circuitos o dispositivos»</td><td>3 de 7</td><td>7 de 7</td></tr>
+  </table></div>
+  <p>Por eso Qwen usa <i>explicit</i> y es el modelo recomendado en WebLLM, y Llama usa <i>lenient</i>. En Agentic RAG con 2 herramientas, una ejecución por caso: Qwen respondió Kirchhoff (98.2 s) y el diodo (102.0 s) y rechazó Francia (57.4 s); Llama rechazó Francia (91.3 s) y respondió Kirchhoff (171.2 s, con la imprecisión de decir «punto» en vez de «lazo»).</p>
+  <div class="note"><b>Límites, con honestidad.</b> Son 7 preguntas y una ejecución por pregunta: sirven para elegir un cierre, no prueban una tasa de acierto. Los modelos pequeños a veces eligen mal la herramienta o formulan consultas pobres (con el diodo, un agente buscó en el volumen equivocado), y la llamada final no corrige una mala búsqueda. Las preguntas en español encuentran peor los pasajes en inglés. El índice se calculó en Node y las preguntas se embeben en el navegador: con los mismos pesos <code>q8</code> los vectores no son idénticos (coseno 0.974 entre ambos motores), y el orden de los resultados puede variar un poco. Siempre hay que contrastar la respuesta con la página citada.</div>
+</div>
+
+<div class="panel" id="s9">
+  <h2>9. Glosario y explicación en 1 minuto</h2>
+  <dl class="gl">
+    <dt>LLM</dt><dd>Modelo de lenguaje: predice texto, una pieza (token) a la vez.</dd>
+    <dt>Token</dt><dd>Pieza de texto que el modelo lee o escribe; una palabra puede ser varios tokens.</dd>
+    <dt>Trozo (chunk)</dt><dd>Fragmento de 1000 caracteres de un libro, con 150 de traslape con el anterior.</dd>
+    <dt>Embedding</dt><dd>Lista de números (768 aquí) que representa el significado de un texto.</dd>
+    <dt>Similitud coseno</dt><dd>Medida del ángulo entre dos embeddings: 1 es misma dirección.</dd>
+    <dt>Top-k</dt><dd>Los k trozos más parecidos; aquí k = 4.</dd>
+    <dt>RAG</dt><dd>Recuperar trozos relevantes y dárselos al modelo antes de que responda.</dd>
+    <dt>Agente</dt><dd>Un modelo que, en un bucle, decide qué herramienta usar y con qué consulta.</dd>
+    <dt>Herramienta</dt><dd>Función que el agente puede pedir; aquí, buscar en los libros.</dd>
+    <dt>Cuantización</dt><dd>Guardar los pesos con menos bits (4 en <code>q4f16_1</code>) para que el modelo pese y cueste menos.</dd>
+    <dt>WebGPU</dt><dd>Interfaz del navegador para usar la GPU en cálculo general.</dd>
+    <dt>WebLLM / Ollama</dt><dd>Dos maneras de ejecutar el modelo: dentro del navegador, o en un programa aparte de tu equipo.</dd>
+    <dt>CORS / origen</dt><dd>Regla del navegador que decide si una página puede leer respuestas de otra dirección.</dd>
+  </dl>
+  <div class="callout" style="margin-top:14px">
+    <h3>Cómo explicarlo en 1 minuto</h3>
+    <p style="margin:0">«Un modelo pequeño inventa cuando no sabe, así que no lo dejamos responder a libro cerrado. Antes, partimos dos libros de circuitos en 2 665 trozos y convertimos cada uno en 768 números que representan su significado. Cuando alguien pregunta, convertimos la pregunta en números con el mismo modelo, buscamos los 4 trozos con mayor similitud coseno y se los damos al modelo de lenguaje para que redacte la respuesta, citando la página. En los modos con agente, el propio modelo decide qué buscar y con qué palabras, pero la respuesta que se muestra siempre sale de una llamada final apoyada en los trozos encontrados. La búsqueda corre en el navegador; el modelo de lenguaje corre en la GPU de la pestaña con WebLLM, o en tu equipo con Ollama. No hay servidor ni claves.»</p>
+  </div>
+  <p class="muted" style="margin-top:12px"><b>Créditos.</b> Guía <i>Agentes</i> del Prof. Diego A. Pérez, Universidad Nacional de Colombia, sede Manizales. Libros: Tony R. Kuphaldt, <i>Lessons In Electric Circuits</i>, 5.ª edición (<a href="https://www.ibiblio.org/kuphaldt/electricCircuits">Vol. I – DC y Vol. III – Semiconductors</a>), licencia <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; aquí se dividieron en trozos y se convirtieron en vectores. Las respuestas las genera un modelo de lenguaje y no son del autor. <a href="agentes.html">Probar la página</a>.</p>
+</div>
+
+</main>
+</body>
+</html>
