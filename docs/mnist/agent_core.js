@@ -78,6 +78,45 @@
     "¿Cuál es la capital de Francia?"
   ];
 
+  /* ------------------------------------------------------------------ Ollama helpers (pure, used by the page) */
+
+  var OLLAMA_RECOMMENDED = ["qwen2.5:1.5b", "llama3.2:1b"];
+  var OLLAMA_ORIGINS_VALUE = "https://jmontoyaor.github.io,http://localhost:*,http://127.0.0.1:*";
+
+  /* Embedding-only models cannot chat: keep them out of the model list. */
+  function chatModels(names) {
+    return (names || []).filter(function (n) { return !/embed/i.test(n); });
+  }
+
+  function pickDefaultModel(names) {
+    for (var i = 0; i < OLLAMA_RECOMMENDED.length; i++) if (names.indexOf(OLLAMA_RECOMMENDED[i]) !== -1) return OLLAMA_RECOMMENDED[i];
+    return names.length ? names[0] : "";
+  }
+
+  /*
+   * The browser hides why a request failed (refused connection and CORS/403 are both a TypeError), so the page
+   * probes twice: a no-cors request (resolves whenever something answers, even with 403) and a normal one.
+   * probe: { reachable, corsOk, status, models }.
+   * Returns { state: "not_running" | "blocked" | "http_error" | "no_chat_model" | "ok", models: [chat models] }.
+   */
+  function classifyOllamaProbe(probe) {
+    if (!probe || !probe.reachable) return { state: "not_running", models: [] };
+    if (!probe.corsOk) return { state: "blocked", models: [] };
+    if (probe.status !== 200) return { state: "http_error", status: probe.status, models: [] };
+    var models = chatModels(probe.models);
+    return { state: models.length ? "ok" : "no_chat_model", models: models };
+  }
+
+  function ollamaCommands() {
+    return {
+      unix: "OLLAMA_ORIGINS=\"" + OLLAMA_ORIGINS_VALUE + "\" ollama serve",
+      windows: "$env:OLLAMA_ORIGINS=\"" + OLLAMA_ORIGINS_VALUE + "\"; ollama serve",
+      pull: "ollama pull " + OLLAMA_RECOMMENDED[0]
+    };
+  }
+
+  function formatSize(mb) { return mb >= 1000 ? (mb / 1000).toFixed(1) + " GB" : Math.round(mb) + " MB"; }
+
   /* ------------------------------------------------------------------ embeddings */
 
   function bytesFromBase64(text) {
@@ -385,6 +424,8 @@
   }
 
   return {
+    OLLAMA_RECOMMENDED: OLLAMA_RECOMMENDED, OLLAMA_ORIGINS_VALUE: OLLAMA_ORIGINS_VALUE, chatModels: chatModels,
+    pickDefaultModel: pickDefaultModel, classifyOllamaProbe: classifyOllamaProbe, ollamaCommands: ollamaCommands, formatSize: formatSize,
     DOC_LABELS: DOC_LABELS, SCOPE: SCOPE, REFUSAL: REFUSAL, stuffMessages: stuffMessages,
     TOP_K: TOP_K, MAX_ITERATIONS: MAX_ITERATIONS, CLASSIC_CHUNKS: CLASSIC_CHUNKS, AGENT_SYSTEM: AGENT_SYSTEM,
     STOP_MESSAGE: STOP_MESSAGE, TOOLS_ONE: TOOLS_ONE, TOOLS_TWO: TOOLS_TWO, EXAMPLE_QUERIES: EXAMPLE_QUERIES,

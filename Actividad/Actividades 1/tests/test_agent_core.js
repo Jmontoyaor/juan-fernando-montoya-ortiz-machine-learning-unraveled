@@ -254,6 +254,33 @@ const ok = (msg) => { passed++; console.log("ok - " + msg); };
     ok("agent loop: unknown tool names are rejected as invalid");
   }
 
+  /* ---------------------------------------------------------- Ollama helpers used by the page */
+  {
+    const cls = core.classifyOllamaProbe;
+    assert.strictEqual(cls({ reachable: false, corsOk: false, status: null, models: [] }).state, "not_running");
+    assert.strictEqual(cls(null).state, "not_running");
+    assert.strictEqual(cls({ reachable: true, corsOk: false, status: null, models: [] }).state, "blocked");       // running, CORS/403
+    const bad = cls({ reachable: true, corsOk: true, status: 500, models: [] });
+    assert.deepStrictEqual([bad.state, bad.status], ["http_error", 500]);
+    assert.strictEqual(cls({ reachable: true, corsOk: true, status: 200, models: ["nomic-embed-text:latest"] }).state, "no_chat_model");
+    assert.strictEqual(cls({ reachable: true, corsOk: true, status: 200, models: [] }).state, "no_chat_model");
+    const good = cls({ reachable: true, corsOk: true, status: 200, models: ["nomic-embed-text:latest", "llama3.2:1b", "qwen2.5:1.5b"] });
+    assert.deepStrictEqual([good.state, good.models], ["ok", ["llama3.2:1b", "qwen2.5:1.5b"]]);
+    assert.strictEqual(core.pickDefaultModel(good.models), "qwen2.5:1.5b");
+    assert.strictEqual(core.pickDefaultModel(["llama3.2:1b", "mistral"]), "llama3.2:1b");
+    assert.strictEqual(core.pickDefaultModel(["mistral"]), "mistral");
+    assert.strictEqual(core.pickDefaultModel([]), "");
+    const c = core.ollamaCommands();
+    for (const origin of ["https://jmontoyaor.github.io", "http://localhost:*", "http://127.0.0.1:*"]) assert(c.unix.includes(origin) && c.windows.includes(origin));
+    assert(c.unix.startsWith("OLLAMA_ORIGINS=") && c.unix.endsWith(" ollama serve"));
+    assert(c.windows.startsWith("$env:OLLAMA_ORIGINS=") && c.windows.endsWith("; ollama serve"));
+    assert.strictEqual(c.pull, "ollama pull qwen2.5:1.5b");
+    assert.strictEqual(core.formatSize(137), "137 MB");
+    assert.strictEqual(core.formatSize(705), "705 MB");
+    assert.strictEqual(core.formatSize(1129), "1.1 GB");
+    ok("Ollama helpers: probe classification (not running / CORS blocked / HTTP error / no chat model / ok), model choice, commands, sizes");
+  }
+
   /* ---------------------------------------------------------- modes */
   {
     const embed = async () => Float32Array.from([1, 0]);

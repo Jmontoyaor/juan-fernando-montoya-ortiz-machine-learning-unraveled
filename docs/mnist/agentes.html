@@ -71,6 +71,17 @@ progress { width: 100%; height: 10px; }
 .hit summary { cursor: pointer; }
 .hit pre { max-height: 220px; overflow: auto; font-size: .82rem; }
 .hidden { display: none; }
+.stbox { border: 2px solid var(--accent); border-radius: 12px; padding: 12px 14px; background: var(--accent-soft); }
+.stbox h3 { margin: 0 0 8px; }
+.stline { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+.stline .ic { flex: 0 0 1.4em; }
+.sub { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: var(--panel); }
+.cmd { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.cmd pre { flex: 1; margin: 0; }
+.cmd .btn { flex: 0 0 auto; padding: 4px 10px; }
+label.disabled { opacity: .55; }
+details > summary { cursor: pointer; font-weight: 600; }
+.steptitle { font-size: 1.05rem; font-weight: 700; margin: 4px 0 6px; }
 </style>
 </head>
 <body>
@@ -128,6 +139,60 @@ progress { width: 100%; height: 10px; }
     <h2>Pruébalo</h2>
     <div id="data-missing" class="error hidden">No se cargaron los datos de los libros (<code>rag_data.js</code>). Genera el archivo con los pasos del README.</div>
     <div class="controls" id="ui">
+      <div class="stbox" id="step1">
+        <div class="steptitle">Paso 1 – Elige dónde corre el modelo de lenguaje</div>
+        <div class="stline"><span class="ic" id="gpu-ic">⏳</span><span id="gpu-txt">Comprobando WebGPU…</span></div>
+        <div class="stline"><span class="ic" id="ollama-ic">⏳</span><span id="ollama-txt">Buscando Ollama en <code>localhost:11434</code>…</span></div>
+        <fieldset id="backends" style="margin-top:8px"><legend>Modelo de lenguaje</legend>
+          <label id="lbl-webllm"><input type="radio" name="backend" value="webllm" checked> Navegador (WebLLM, necesita WebGPU)</label>
+          <label id="lbl-ollama"><input type="radio" name="backend" value="ollama"> Ollama en tu equipo (<code>localhost:11434</code>)</label>
+          <div class="row" style="margin-top:6px">
+            <label for="model">Modelo</label>
+            <select id="model" aria-label="Modelo"></select>
+            <span class="muted">Temperatura 0.1, como en el notebook. Sin claves de API.</span>
+          </div>
+        </fieldset>
+
+        <div class="sub" id="webllm-box">
+          <b>Modelo en el navegador</b>
+          <p class="muted" id="wl-info" style="margin:4px 0"></p>
+          <div class="row">
+            <button class="btn" id="wl-download" type="button">Descargar modelo</button>
+            <span class="status" id="wl-status" aria-live="polite"></span>
+          </div>
+          <progress id="wl-progress" class="hidden" max="1" value="0"></progress>
+        </div>
+
+        <div class="sub" id="ollama-box">
+          <details id="ollama-help">
+            <summary>Cómo preparar Ollama (una vez)</summary>
+            <p style="margin:6px 0">1. <a href="https://ollama.com/download">Instala Ollama</a> si no lo tienes.</p>
+            <p style="margin:6px 0">2. Cierra cualquier Ollama que ya esté corriendo (<code>pkill ollama</code>; en Linux con servicio, <code>sudo systemctl stop ollama</code>; en Windows o macOS, sal de la app de la bandeja) y arráncalo permitiendo esta página:</p>
+            <div class="cmd"><div class="muted" style="flex:0 0 8.5em">Linux / macOS</div><pre id="cmd-unix"></pre><button class="btn secondary" type="button" data-copy="cmd-unix">Copiar</button></div>
+            <div class="cmd"><div class="muted" style="flex:0 0 8.5em">Windows (PowerShell)</div><pre id="cmd-win"></pre><button class="btn secondary" type="button" data-copy="cmd-win">Copiar</button></div>
+            <p style="margin:6px 0">3. En otra terminal, descarga un modelo de chat (unos 1 GB):</p>
+            <div class="cmd"><pre id="cmd-pull"></pre><button class="btn secondary" type="button" data-copy="cmd-pull">Copiar</button></div>
+            <p style="margin:6px 0">4. Pulsa «Volver a detectar».</p>
+            <p class="muted" style="margin:6px 0">¿Prefieres un solo comando? Mira «Ejecutar en local» más abajo: el lanzador hace todo esto y abre la página.</p>
+          </details>
+          <div class="row" style="margin-top:6px">
+            <button class="btn secondary" id="detect" type="button">Volver a detectar</button>
+            <span class="status" id="ol-status" aria-live="polite"></span>
+          </div>
+          <div id="backend-msg" class="hidden" style="margin-top:6px"></div>
+        </div>
+
+        <div class="sub" id="emb-box">
+          <b>Modelo de embeddings en el navegador</b> <span class="muted">(<span id="emb-size"></span>; lo usan todos los modos menos Clásico)</span>
+          <div class="row" style="margin-top:4px">
+            <button class="btn secondary" id="emb-download" type="button">Descargar</button>
+            <span class="status" id="emb-status" aria-live="polite">⬜ Aún no descargado.</span>
+          </div>
+          <progress id="emb-progress" class="hidden" max="1" value="0"></progress>
+        </div>
+      </div>
+
+      <div class="steptitle" style="margin-top:6px">Paso 2 – Haz una pregunta</div>
       <div class="two">
         <fieldset id="modes"><legend>Modo</legend>
           <label><input type="radio" name="mode" value="classic"> Clásico (4 primeros fragmentos del Vol. I, sin búsqueda)</label>
@@ -135,34 +200,29 @@ progress { width: 100%; height: 10px; }
           <label><input type="radio" name="mode" value="agentic1"> Agentic RAG, 1 herramienta</label>
           <label><input type="radio" name="mode" value="agentic2" checked> Agentic RAG, 2 herramientas</label>
         </fieldset>
-        <fieldset id="backends"><legend>Modelo de lenguaje</legend>
-          <label><input type="radio" name="backend" value="webllm" checked> Navegador (WebLLM, WebGPU)</label>
-          <label><input type="radio" name="backend" value="ollama"> Ollama local (<code>localhost:11434</code>)</label>
+        <div>
+          <label for="query"><b>Pregunta</b></label>
+          <textarea id="query" rows="3"></textarea>
           <div class="row" style="margin-top:6px">
-            <label for="model">Modelo</label>
-            <select id="model" aria-label="Modelo"></select>
-            <button class="btn secondary" id="detect" type="button">Detectar Ollama</button>
+            <span class="muted">Ejemplos:</span>
+            <button class="btn secondary" type="button" data-example="0">Circuitos</button>
+            <button class="btn secondary" type="button" data-example="1">Dispositivos</button>
+            <button class="btn secondary" type="button" data-example="2">Fuera de alcance</button>
           </div>
-          <div class="muted">Temperatura 0.1, como en el notebook. Sin claves de API.</div>
-        </fieldset>
-      </div>
-      <div>
-        <label for="query"><b>Pregunta</b></label>
-        <textarea id="query" rows="2"></textarea>
-        <div class="row" style="margin-top:6px">
-          <span class="muted">Ejemplos:</span>
-          <button class="btn secondary" type="button" data-example="0">Circuitos</button>
-          <button class="btn secondary" type="button" data-example="1">Dispositivos</button>
-          <button class="btn secondary" type="button" data-example="2">Fuera de alcance</button>
         </div>
       </div>
       <div class="row">
-        <button class="btn" id="run" type="button">Preguntar</button>
+        <button class="btn" id="run" type="button" disabled>Preguntar</button>
         <span class="status" id="status" role="status" aria-live="polite"></span>
       </div>
       <progress id="progress" class="hidden" max="1" value="0"></progress>
-      <div id="backend-msg" class="hidden"></div>
     </div>
+  </div>
+
+  <div class="panel" id="local">
+    <h2>Ejecutar en local</h2>
+    <p>Si prefieres no configurar nada a mano, el repositorio incluye un lanzador que arranca Ollama con los permisos correctos, descarga <code>qwen2.5:1.5b</code> si falta, sirve esta página en <code>http://localhost:8000</code> y abre el navegador. Necesita Ollama y Python 3 instalados.</p>
+    <p class="muted">Desde la carpeta <code>Actividad/Actividades 1</code> del repositorio: <code>./iniciar_agente.sh</code> (Linux o macOS) o doble clic en <code>iniciar_agente.bat</code> (Windows). Se detiene con Ctrl+C o cerrando la ventana.</p>
   </div>
 
   <div class="panel" id="out-panel">
@@ -175,8 +235,8 @@ progress { width: 100%; height: 10px; }
   <div class="panel">
     <h2>Límites</h2>
     <ul>
-      <li>La primera ejecución descarga el modelo de embeddings (unos 140 MB) y, con WebLLM, el modelo de lenguaje (del orden de 1 GB). Después quedan en la caché del navegador.</li>
-      <li>WebLLM necesita WebGPU (Chrome o Edge recientes, o Firefox con WebGPU habilitado). Sin WebGPU, usa Ollama.</li>
+      <li>La primera ejecución descarga el modelo de embeddings (unos 140 MB) y, con WebLLM, el modelo de lenguaje (de 0.7 a 0.9 GB según el modelo). Después quedan en la caché del navegador. Con Ollama, el modelo de lenguaje se descarga con <code>ollama pull</code>.</li>
+      <li>WebLLM necesita WebGPU (Chrome o Edge recientes, o Firefox con WebGPU habilitado) y una GPU compatible. La página lo comprueba al abrir; sin WebGPU, usa Ollama.</li>
       <li>Los modelos de 1 000 a 1 500 millones de parámetros se equivocan a menudo: pueden no producir el JSON de la acción, elegir mal la herramienta o responder sin citar el texto. El rastro permite ver dónde falló.</li>
       <li>La pregunta se escribe en español y los libros están en inglés, así que a veces la búsqueda trae fragmentos poco relacionados. Contrasta la respuesta con el fragmento y la página que aparecen en el rastro.</li>
     </ul>
@@ -194,89 +254,176 @@ progress { width: 100%; height: 10px; }
   /* Pinned CDN versions; web-llm model ids checked against its prebuiltAppConfig. */
   var WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm";
   var TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+  /* downloadMB: sum of the model files in the mlc-ai repositories; vramMB: vram_required_MB of web-llm's prebuiltAppConfig. */
   var WEBLLM_MODELS = [
-    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct (q4f16)" },
-    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 1.5B Instruct (q4f16)" }
+    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct (q4f16)", downloadMB: 705, vramMB: 1129 },
+    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 1.5B Instruct (q4f16)", downloadMB: 880, vramMB: 1630 }
   ];
-  var OLLAMA = "http://localhost:11434";
+  var EMBED_MB = 137;
   var OLLAMA_ORIGIN = "https://jmontoyaor.github.io";
   var TEMPERATURE = 0.1;
+
+  /* Test hooks (local hosts only): ?ollama=http://localhost:PORT points the probe elsewhere, ?nogpu=1 simulates no WebGPU. */
+  var params = new URLSearchParams(location.search), OLLAMA = "http://localhost:11434", FORCE_NO_GPU = params.get("nogpu") === "1";
+  try {
+    var override = params.get("ollama");
+    if (override) { var u = new URL(override); if (u.hostname === "localhost" || u.hostname === "127.0.0.1") OLLAMA = u.origin; }
+  } catch (e) { /* ignore invalid override */ }
 
   if (!D || !C) { $("data-missing").classList.remove("hidden"); $("ui").classList.add("hidden"); return; }
   var index = C.buildIndex(D);
 
   var radio = function (name) { return document.querySelector("input[name=" + name + "]:checked").value; };
   var setStatus = function (t) { $("status").textContent = t; };
-  var ollamaModels = [], engine = null, engineModel = null, extractor = null;
+  var gpu = null, ollama = null, engine = null, engineModel = null, extractor = null, running = false, loadingWebLLM = false, loadingEmb = false;
+  var cmds = C.ollamaCommands();
 
   $("query").value = C.EXAMPLE_QUERIES[0];
   document.querySelectorAll("[data-example]").forEach(function (b) {
     b.addEventListener("click", function () { $("query").value = C.EXAMPLE_QUERIES[+b.dataset.example]; });
   });
+  $("cmd-unix").textContent = cmds.unix; $("cmd-win").textContent = cmds.windows; $("cmd-pull").textContent = cmds.pull;
+  $("emb-size").textContent = "≈ " + C.formatSize(EMBED_MB);
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", async function () {
+      var text = $(b.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copiado ✓"; }
+      catch (e) {
+        var r = document.createRange(); r.selectNodeContents($(b.dataset.copy)); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selecciona y copia";
+      }
+      setTimeout(function () { b.textContent = "Copiar"; }, 2000);
+    });
+  });
 
-  /* ------------------------------------------------------------ backend UI */
-  function showMsg(html, cls) {
-    var m = $("backend-msg");
-    m.className = html ? cls : "hidden";
-    m.innerHTML = html || "";
+  /* ------------------------------------------------------------ step 1: environment detection */
+  async function detectWebGPU() {
+    if (FORCE_NO_GPU) return { ok: false, why: "simulado con ?nogpu=1" };
+    if (!navigator.gpu) return { ok: false, why: "este navegador no expone WebGPU" };
+    try {
+      var adapter = await navigator.gpu.requestAdapter();
+      return adapter ? { ok: true } : { ok: false, why: "no hay un adaptador WebGPU (GPU o controlador no compatibles)" };
+    } catch (e) { return { ok: false, why: "falló la solicitud del adaptador WebGPU" }; }
   }
 
-  function fillModels() {
-    var sel = $("model"), backend = radio("backend"), list = backend === "webllm" ? WEBLLM_MODELS : ollamaModels.map(function (n) { return { id: n, label: n }; });
-    sel.innerHTML = "";
-    list.forEach(function (m) { var o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
-    $("detect").classList.toggle("hidden", backend !== "ollama");
-    if (backend === "webllm") {
-      showMsg(navigator.gpu ? "" : "Este navegador no expone WebGPU, así que WebLLM no puede ejecutarse aquí. Usa un Chrome o Edge reciente, o cambia a Ollama local.", "error");
-    } else if (!list.length) {
-      showMsg("Pulsa «Detectar Ollama» con <code>ollama serve</code> en marcha. Los modelos del notebook son <code>llama3.2:1b</code> y <code>qwen2.5:1.5b</code> (<code>ollama pull</code>).", "note");
-    } else showMsg("", "");
+  function withTimeout(ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
+
+  async function probeOllama() {
+    var probe = { reachable: false, corsOk: false, status: null, models: [] };
+    try { await fetch(OLLAMA + "/api/tags", { mode: "no-cors", signal: withTimeout(2500) }); probe.reachable = true; } catch (e) { /* refused or timed out */ }
+    if (probe.reachable) {
+      try {
+        var res = await fetch(OLLAMA + "/api/tags", { signal: withTimeout(4000) });
+        probe.corsOk = true; probe.status = res.status;
+        if (res.ok) probe.models = ((await res.json()).models || []).map(function (m) { return m.name; });
+      } catch (e) { /* answered, but the browser refused to expose it: CORS / 403 */ }
+    }
+    return C.classifyOllamaProbe(probe);
   }
 
-  function corsHelp() {
-    return "No se pudo conectar con Ollama en <code>" + OLLAMA + "</code>. Si ya está en marcha, el navegador bloqueó la petición por CORS. Reinícialo permitiendo esta página:" +
-      "<pre>OLLAMA_ORIGINS=\"" + OLLAMA_ORIGIN + "\" ollama serve</pre>" +
-      "Si no está instalado o no corre, inícialo con <code>ollama serve</code>. En Chrome, además, acepta el permiso de acceso a la red local si lo pide.";
+  function setLine(prefix, ok, html) { $(prefix + "-ic").textContent = ok === null ? "⏳" : ok ? "✅" : "❌"; $(prefix + "-txt").innerHTML = html; }
+
+  function showMsg(html, cls) { var m = $("backend-msg"); m.className = html ? cls : "hidden"; m.innerHTML = html || ""; }
+
+  function ollamaMessage(r) {
+    if (r.state === "not_running") return { ok: false, line: "Ollama no responde en <code>localhost:11434</code>.",
+      detail: "Puede que no esté corriendo, o que una extensión o el cortafuegos bloqueen el acceso. Sigue los pasos de arriba para iniciarlo." };
+    if (r.state === "blocked") return { ok: false, line: "Ollama está corriendo, pero rechaza esta página (CORS / 403).",
+      detail: "Falta permitir el origen de la página: ciérralo y arráncalo con <code>OLLAMA_ORIGINS</code> como indican los pasos de arriba. En Chrome también puede ser el permiso de acceso a la red local: acéptalo si el navegador lo pide." };
+    if (r.state === "http_error") return { ok: false, line: "Ollama respondió con HTTP " + r.status + ".", detail: "Reinícialo con los pasos de arriba." };
+    if (r.state === "no_chat_model") return { ok: false, line: "Ollama funciona, pero no tiene un modelo de chat instalado.",
+      detail: "Descarga uno con <code>" + cmds.pull + "</code> (también sirve <code>ollama pull " + C.OLLAMA_RECOMMENDED[1] + "</code>) y pulsa «Volver a detectar»." };
+    return { ok: true, line: "Ollama detectado con " + r.models.length + " modelo(s) de chat: <code>" + r.models.join("</code>, <code>") + "</code>.", detail: "" };
   }
 
   async function detectOllama() {
-    setStatus("Buscando Ollama…");
-    try {
-      var res = await fetch(OLLAMA + "/api/tags");
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      var data = await res.json();
-      ollamaModels = (data.models || []).map(function (m) { return m.name; });
-      fillModels();
-      setStatus(ollamaModels.length ? "Ollama detectado: " + ollamaModels.length + " modelo(s)." : "Ollama responde, pero no hay modelos instalados.");
-      if (!ollamaModels.length) showMsg("Instala uno con <code>ollama pull llama3.2:1b</code> o <code>ollama pull qwen2.5:1.5b</code>.", "note");
-    } catch (e) {
-      ollamaModels = []; fillModels(); setStatus("");
-      showMsg(corsHelp(), "error");
-    }
+    $("detect").disabled = true; setLine("ollama", null, "Buscando Ollama en <code>localhost:11434</code>…"); $("ol-status").textContent = "";
+    ollama = await probeOllama();
+    var m = ollamaMessage(ollama);
+    setLine("ollama", m.ok, m.line);
+    showMsg(m.detail, m.ok ? "" : "note");
+    $("ollama-help").open = !m.ok;
+    $("detect").disabled = false;
+    render();
   }
 
-  document.querySelectorAll("input[name=backend]").forEach(function (r) {
-    r.addEventListener("change", function () { fillModels(); if (radio("backend") === "ollama") detectOllama(); });
-  });
+  /* ------------------------------------------------------------ rendering of step 1 / readiness */
+  function selectedWebLLM() { return WEBLLM_MODELS.filter(function (m) { return m.id === $("model").value; })[0] || WEBLLM_MODELS[0]; }
+
+  function fillModels() {
+    var sel = $("model"), backend = radio("backend"), prev = sel.value;
+    var list = backend === "webllm" ? WEBLLM_MODELS : (ollama ? ollama.models : []).map(function (n) { return { id: n, label: n }; });
+    sel.innerHTML = "";
+    list.forEach(function (m) { var o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
+    if (list.some(function (m) { return m.id === prev; })) sel.value = prev;
+    else if (backend === "ollama") sel.value = C.pickDefaultModel(list.map(function (m) { return m.id; }));
+  }
+
+  /* Returns {ok, why}: whether "Preguntar" can run with the current choices. */
+  function readiness() {
+    var backend = radio("backend");
+    if (backend === "webllm") {
+      if (!gpu || !gpu.ok) return { ok: false, why: "WebLLM no está disponible sin WebGPU: elige Ollama." };
+      if (engineModel !== $("model").value) return { ok: false, why: "Primero descarga el modelo en el navegador (botón del paso 1)." };
+      return { ok: true };
+    }
+    if (!ollama) return { ok: false, why: "Buscando Ollama…" };
+    if (ollama.state !== "ok") return { ok: false, why: "Ollama no está listo: mira los avisos del paso 1." };
+    if (!$("model").value) return { ok: false, why: "Elige un modelo de Ollama." };
+    return { ok: true };
+  }
+
+  function render() {
+    var backend = radio("backend");
+    $("webllm-box").classList.toggle("hidden", backend !== "webllm");
+    $("ollama-box").classList.toggle("hidden", backend !== "ollama");
+    fillModels();
+    var wl = selectedWebLLM();
+    $("wl-info").textContent = "Descarga ≈ " + C.formatSize(wl.downloadMB) + " y necesita ≈ " + C.formatSize(wl.vramMB) + " de memoria de GPU. Se guarda en la caché del navegador.";
+    var loaded = engineModel === wl.id;
+    $("wl-download").disabled = loadingWebLLM || loaded || !(gpu && gpu.ok);
+    $("wl-download").textContent = loaded ? "Modelo cargado" : "Descargar modelo (≈ " + C.formatSize(wl.downloadMB) + ")";
+    if (loaded && !loadingWebLLM) $("wl-status").textContent = "✅ Listo para preguntar.";
+    $("emb-download").disabled = loadingEmb || !!extractor;
+    if (extractor) $("emb-status").textContent = "✅ Cargado.";
+    var r = readiness();
+    $("run").disabled = running || !r.ok;
+    if (!running && !r.ok && !$("status").textContent.match(/^(Listo|Generando|Error)/)) setStatus(r.why);
+    if (r.ok && /^(Primero|WebLLM no|Ollama no|Buscando|Elige)/.test($("status").textContent)) setStatus("");
+  }
+
+  document.querySelectorAll("input[name=backend]").forEach(function (r) { r.addEventListener("change", function () { setStatus(""); render(); }); });
+  $("model").addEventListener("change", function () { setStatus(""); render(); });
   $("detect").addEventListener("click", detectOllama);
-  fillModels();
 
   /* ------------------------------------------------------------ embeddings in the browser */
-  function progressCb(label) {
+  function aggregateProgress(onTotal) {
+    var files = {};
     return function (p) {
-      var bar = $("progress");
-      if (p && p.status === "progress" && p.total) { bar.classList.remove("hidden"); bar.value = p.loaded / p.total; setStatus(label + " " + Math.round(100 * p.loaded / p.total) + " %"); }
+      if (!p || p.status !== "progress" || !p.total) return;
+      files[p.file] = { loaded: p.loaded, total: p.total };
+      var l = 0, t = 0; Object.keys(files).forEach(function (k) { l += files[k].loaded; t += files[k].total; });
+      onTotal(l / t, l, t);
     };
   }
 
   async function getEmbedder() {
     if (extractor) return extractor;
-    setStatus("Cargando el modelo de embeddings (" + D.model + ")…");
-    var T = await import(TRANSFORMERS_URL);
-    extractor = await T.pipeline("feature-extraction", D.model, { dtype: D.dtype, progress_callback: progressCb("Modelo de embeddings:") });
-    $("progress").classList.add("hidden");
-    return extractor;
+    loadingEmb = true; render();
+    var bar = $("emb-progress");
+    try {
+      $("emb-status").textContent = "Descargando el modelo de embeddings…";
+      var T = await import(TRANSFORMERS_URL);
+      extractor = await T.pipeline("feature-extraction", D.model, { dtype: D.dtype, progress_callback: aggregateProgress(function (f, l, t) {
+        bar.classList.remove("hidden"); bar.value = f; $("emb-status").textContent = "Descargando… " + Math.round(100 * f) + " % (" + C.formatSize(l / 1e6) + " de " + C.formatSize(t / 1e6) + ")";
+      }) });
+      $("emb-status").textContent = "✅ Cargado.";
+      return extractor;
+    } catch (e) {
+      $("emb-status").textContent = "❌ No se pudo descargar: " + (e && e.message ? e.message : e);
+      throw e;
+    } finally { loadingEmb = false; bar.classList.add("hidden"); render(); }
   }
+  $("emb-download").addEventListener("click", function () { getEmbedder().catch(function () {}); });
 
   async function embed(text) {
     var ex = await getEmbedder(), out = await ex(text, { pooling: "mean", normalize: true });
@@ -284,17 +431,27 @@ progress { width: 100%; height: 10px; }
   }
 
   /* ------------------------------------------------------------ chat backends */
-  async function makeWebLLMChat(modelId) {
-    if (!navigator.gpu) throw new Error("WebGPU no disponible en este navegador.");
-    if (!engine || engineModel !== modelId) {
-      setStatus("Cargando WebLLM…");
+  async function loadWebLLM(modelId) {
+    if (!gpu || !gpu.ok) throw new Error("WebGPU no disponible en este navegador.");
+    if (engine && engineModel === modelId) return;
+    loadingWebLLM = true; render();
+    var bar = $("wl-progress");
+    try {
+      $("wl-status").textContent = "Cargando WebLLM…";
       var webllm = await import(WEBLLM_URL);
       engine = await webllm.CreateMLCEngine(modelId, {
-        initProgressCallback: function (p) { $("progress").classList.remove("hidden"); $("progress").value = p.progress || 0; setStatus(p.text || "Descargando el modelo…"); }
+        initProgressCallback: function (p) { bar.classList.remove("hidden"); bar.value = p.progress || 0; $("wl-status").textContent = p.text || "Descargando el modelo…"; }
       });
       engineModel = modelId;
-      $("progress").classList.add("hidden");
-    }
+      $("wl-status").textContent = "✅ Listo para preguntar.";
+    } catch (e) {
+      $("wl-status").textContent = "❌ " + (e && e.message ? e.message : e);
+      throw e;
+    } finally { loadingWebLLM = false; bar.classList.add("hidden"); render(); }
+  }
+  $("wl-download").addEventListener("click", function () { loadWebLLM($("model").value).catch(function () {}); });
+
+  function makeWebLLMChat() {
     return async function (messages) {
       var r = await engine.chat.completions.create({ messages: messages, temperature: TEMPERATURE, stream: false });
       return r.choices[0].message.content || "";
@@ -307,7 +464,7 @@ progress { width: 100%; height: 10px; }
       try {
         res = await fetch(OLLAMA + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model: model, messages: messages, stream: false, options: { temperature: TEMPERATURE } }) });
-      } catch (e) { showMsg(corsHelp(), "error"); throw new Error("No se pudo conectar con Ollama."); }
+      } catch (e) { detectOllama(); throw new Error("Se perdió la conexión con Ollama (¿se cerró o cambió de permisos?). Revisa el paso 1."); }
       if (!res.ok) throw new Error("Ollama respondió HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
       return (await res.json()).message.content || "";
     };
@@ -344,18 +501,18 @@ progress { width: 100%; height: 10px; }
   }
 
   /* ------------------------------------------------------------ run */
-  var running = false;
   $("run").addEventListener("click", async function () {
     if (running) return;
     var question = $("query").value.trim();
     if (!question) { setStatus("Escribe una pregunta."); return; }
-    running = true; $("run").disabled = true;
+    running = true; render();
     $("trace").innerHTML = ""; $("answer").className = "answer muted"; $("answer").textContent = "Trabajando…";
     var t0 = performance.now();
     try {
       var mode = radio("mode"), backend = radio("backend"), model = $("model").value;
-      if (!model) throw new Error(backend === "ollama" ? "No hay un modelo de Ollama seleccionado." : "No hay modelo seleccionado.");
-      var chat = backend === "webllm" ? await makeWebLLMChat(model) : makeOllamaChat(model);
+      if (!model) throw new Error("No hay modelo seleccionado.");
+      var chat = backend === "webllm" ? makeWebLLMChat() : makeOllamaChat(model);
+      if (mode !== "classic" && !extractor) setStatus("Primero se descarga el modelo de embeddings (≈ " + C.formatSize(EMBED_MB) + "); verás el avance en el paso 1…");
       if (mode !== "classic") await getEmbedder();
       setStatus("Generando…");
       var res = await C.runMode(mode, question, { index: index, embed: embed, chat: chat, onStep: renderStep });
@@ -363,9 +520,27 @@ progress { width: 100%; height: 10px; }
       setStatus("Listo en " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (res.stoppedBy === "fallback" ? " (con respaldo)" : "") + ".");
     } catch (e) {
       $("answer").className = "error"; $("answer").textContent = "Error: " + (e && e.message ? e.message : e);
-      setStatus("");
-    } finally { running = false; $("run").disabled = false; $("progress").classList.add("hidden"); }
+      setStatus("Error.");
+    } finally { running = false; $("progress").classList.add("hidden"); render(); }
   });
+
+  /* ------------------------------------------------------------ startup */
+  (async function start() {
+    render();
+    var results = await Promise.all([detectWebGPU(), probeOllama()]);
+    gpu = results[0]; ollama = results[1];
+    if (gpu.ok) setLine("gpu", true, "WebGPU disponible: puedes ejecutar el modelo en el navegador.");
+    else {
+      setLine("gpu", false, "WebGPU no disponible (" + gpu.why + "). El modelo no puede correr en el navegador: usa Ollama.");
+      var w = document.querySelector("input[name=backend][value=webllm]"); w.disabled = true; $("lbl-webllm").classList.add("disabled");
+      document.querySelector("input[name=backend][value=ollama]").checked = true;
+    }
+    var m = ollamaMessage(ollama);
+    setLine("ollama", m.ok, m.line);
+    showMsg(m.detail, m.ok ? "" : "note");
+    $("ollama-help").open = !m.ok;
+    render();
+  })();
 })();
 </script>
 </body>

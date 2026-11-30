@@ -263,14 +263,31 @@ El notebook usa `nomic-embed-text` por Ollama. Se comprobó si existe una versi�
 
 Como el índice y la consulta deben salir del **mismo** modelo, el índice se calcula con la versión del navegador y no con la de Ollama. Diferencias menores con el notebook: se usan los prefijos que recomienda nomic (`search_document: ` y `search_query: `) y el índice es un archivo estático, no una base Chroma. El modelo está etiquetado como inglés en su ficha: encaja con los libros, y las preguntas en español funcionan peor que las escritas en inglés (por eso el agente escribe su consulta en inglés).
 
-### Modelos de lenguaje
+### Modelos de lenguaje y paso 1 de la página
+
+Al abrirse, la página comprueba el entorno y muestra el resultado con ✅/❌ en el «Paso 1»:
+
+- **WebGPU:** `navigator.gpu` y `requestAdapter()`. Si no hay un adaptador (por ejemplo, una GPU integrada antigua en Firefox), se desactiva la opción del navegador con la razón y se elige Ollama.
+- **Ollama:** sondea `http://localhost:11434/api/tags` con un tiempo máximo corto. Como el navegador oculta la causa de un fallo, hace dos peticiones: una `no-cors` (responde si algo escucha, aunque rechace con 403) y otra normal. Así distingue entre «Ollama no responde» (no corre o algo lo bloquea), «corre pero rechaza esta página (CORS / 403)», «corre pero no tiene modelo de chat» y «listo». Los modelos de embeddings, como `nomic-embed-text`, no cuentan como modelos de chat.
+- Las instrucciones para Ollama (con botones de copiar) siguen visibles mientras no esté listo: cerrar el Ollama que ya corra y arrancarlo con `OLLAMA_ORIGINS="https://jmontoyaor.github.io,http://localhost:*,http://127.0.0.1:*" ollama serve` (Windows PowerShell: `$env:OLLAMA_ORIGINS="…"; ollama serve`), descargar el modelo con `ollama pull qwen2.5:1.5b` y pulsar «Volver a detectar». Sin `OLLAMA_ORIGINS`, Ollama responde 403 al origen de GitHub Pages.
+- **Descargas visibles:** el modelo de embeddings (≈137 MB) y, con WebLLM, el de lenguaje (≈705 MB Llama 3.2 1B, ≈880 MB Qwen2.5 1.5B; necesitan ≈1.1 y ≈1.6 GB de memoria de GPU) tienen su botón y su barra de progreso. Con WebLLM, «Preguntar» queda desactivado hasta que el modelo esté cargado; los embeddings se descargan al preguntar si no se hizo antes, con un aviso.
+
+Los tamaños de descarga son la suma de los archivos de los repositorios `mlc-ai/…-q4f16_1-MLC` y del modelo ONNX de embeddings (consultados el día de la prueba); la memoria de GPU es `vram_required_MB` de la configuración de web-llm 0.2.88.
 
 | Opción | Cómo funciona | Notas |
 | --- | --- | --- |
-| **Navegador (WebLLM)**, por defecto | `@mlc-ai/web-llm` 0.2.88 desde CDN; `Llama-3.2-1B-Instruct-q4f16_1-MLC` y `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (los dos identificadores existen en su `prebuiltAppConfig` de esa versión) | Necesita WebGPU. La primera vez descarga el modelo (del orden de 1 GB) y muestra el avance. |
-| **Ollama local** | Detecta `http://localhost:11434/api/tags` y chatea por `/api/chat` con `stream: false` | Si el navegador bloquea la petición por CORS, la página lo indica. Se arregla iniciando Ollama así: `OLLAMA_ORIGINS="https://jmontoyaor.github.io" ollama serve` |
+| **Navegador (WebLLM)** | `@mlc-ai/web-llm` 0.2.88 desde CDN; `Llama-3.2-1B-Instruct-q4f16_1-MLC` y `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (los dos identificadores existen en su `prebuiltAppConfig` de esa versión) | Necesita WebGPU. |
+| **Ollama local** | Detecta `http://localhost:11434/api/tags` y chatea por `/api/chat` con `stream: false` | Necesita `OLLAMA_ORIGINS` como arriba. |
 
-Temperatura 0.1 en ambos, como en el notebook. No hay claves de API. Solo se ejecutó de principio a fin el camino de Ollama en un navegador real (con el corpus anterior); el camino de WebLLM (descarga de ~1 GB y WebGPU) **no se probó** en esta máquina, solo se verificó que la biblioteca y los identificadores existen.
+Temperatura 0.1 en ambos, como en el notebook. No hay claves de API. Solo se ejecutó de principio a fin el camino de Ollama en un navegador real; el camino de WebLLM (descarga y WebGPU) **no se probó** en esta máquina, solo se verificó que la biblioteca y los identificadores existen.
+
+### Ejecutar en local (lanzador)
+
+Para no configurar Ollama a mano, la carpeta `Actividad/Actividades 1` incluye `iniciar_agente.sh` (Linux/macOS) e `iniciar_agente.bat` (Windows). Cada uno comprueba que Ollama y Python 3 estén instalados (si no, indica dónde descargarlos), arranca `ollama serve` con `OLLAMA_ORIGINS` permitiendo GitHub Pages, `localhost` y `127.0.0.1`, descarga `qwen2.5:1.5b` si falta, sirve `docs/` en `http://localhost:8000` con `python -m http.server` y abre `http://localhost:8000/mnist/agentes.html`.
+
+- Si ya hay un Ollama corriendo que **acepta** la página, lo reutiliza y no lo detiene al salir. Si ya hay uno que la **rechaza**, no lo detiene (no lo inició el lanzador): explica cómo cerrarlo y vuelve a ejecutarlo.
+- Solo se detienen al salir (Ctrl+C o cerrar la ventana) los procesos que inició el lanzador.
+- Variables opcionales en Linux/macOS: `PORT`, `MODEL`, `NO_BROWSER=1`. Se probó el `.sh` reutilizando un Ollama ya en marcha; el `.bat` y el caso de Ollama que rechaza el origen **no se probaron** (no hay Windows aquí).
 
 **El agente con JSON.** El notebook usa *tool calling* nativo de LangChain. Los modelos pequeños del navegador no lo exponen de forma uniforme, así que el bucle de `agent_core.js` les pide un objeto JSON estricto: `{"herramienta": "...", "consulta": "..."}` o `{"respuesta_final": "..."}`. El analizador toma el primer objeto JSON del texto y tolera cercas de código y texto alrededor. Si la salida no es válida, se le pide una vez que la corrija; si vuelve a fallar, se pasa a la llamada final con los fragmentos ya recuperados (o con una recuperación directa si no había ninguno). El máximo es de 4 iteraciones del agente (`max_iterations=4`), más la llamada final.
 
