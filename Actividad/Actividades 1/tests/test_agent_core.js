@@ -128,17 +128,31 @@ const ok = (msg) => { passed++; console.log("ok - " + msg); };
   const sys = core.agentSystemPrompt(core.TOOLS_TWO);
   assert(sys.startsWith("Responde en español. Usa las herramientas cuando necesites información del documento."));
   assert(sys.includes("BUSCAR_EN_CIRCUITOS") && sys.includes("BUSCAR_EN_DISPOSITIVOS") && sys.includes("respuesta_final") && sys.includes("consulta"));
-  for (const must of ["en español", "circuitos eléctricos y dispositivos electrónicos", "SOLO los fragmentos", "están en inglés", "no trata de circuitos", core.REFUSAL]) {
+  for (const must of ["en español", "circuitos eléctricos y dispositivos electrónicos", "en inglés"]) {
     assert(core.SCOPE.includes(must) && sys.includes(must), "scope rule missing: " + must);
   }
-  assert(/respuesta_final/.test(core.observationMessage("T", "x")) && core.observationMessage("T", "x").includes(core.REFUSAL));
+  // The refusal sentence must not be in the agent prompts: Llama 3.2 1B copies it instead of answering or searching.
+  assert(!sys.includes(core.REFUSAL) && !core.SCOPE.includes(core.REFUSAL));
+  assert(/respuesta_final/.test(core.observationMessage("T", "x")) && !core.observationMessage("T", "x").includes(core.REFUSAL));
   const cl = core.classicMessages({ chunks: [{ doc: "dispositivos", text: "d0" }, ...Array.from({ length: 9 }, (_, i) => ({ doc: "circuitos", page: 1, text: "c" + i }))] }, "pregunta?");
   assert.strictEqual(cl.chunks.length, 4);
   assert.deepStrictEqual(cl.messages.map((m) => m.role), ["system", "user"]);
   assert.strictEqual(cl.messages[0].content, core.SCOPE);
   assert(cl.messages[1].content.includes("c0\n\nc1\n\nc2\n\nc3") && !cl.messages[1].content.includes("c4") && !cl.messages[1].content.includes("d0"));
-  assert(cl.messages[1].content.includes("Pregunta: pregunta?") && cl.messages[1].content.endsWith(core.REFUSAL));
+  assert(cl.messages[1].content.includes("Pregunta: pregunta?") && cl.messages[1].content.includes(core.REFUSAL));
   ok("prompts: agent system prompt and scope rule, classic stuff prompt over the first 4 chunks of circuitos");
+
+  /* ---------------------------------------------------------- per-model closing instruction */
+  assert.strictEqual(core.promptStyleFor("Llama-3.2-1B-Instruct-q4f16_1-MLC"), "lenient");
+  assert.strictEqual(core.promptStyleFor("llama3.2:1b"), "lenient");
+  assert.strictEqual(core.promptStyleFor("qwen2.5:1.5b"), "explicit");
+  assert.strictEqual(core.promptStyleFor(""), "explicit");
+  const ex = core.stuffMessages([{ text: "t" }], "q?", "explicit")[1].content;
+  const le = core.stuffMessages([{ text: "t" }], "q?", "lenient")[1].content;
+  assert(ex.includes("Primero decide") && ex.includes(core.REFUSAL));
+  assert(!le.includes("Primero decide") && le.endsWith(core.REFUSAL));
+  assert.strictEqual(core.stuffMessages([{ text: "t" }], "q?")[1].content, ex);   // explicit is the default
+  ok("prompts: explicit closing for Qwen (default), lenient closing for Llama");
 
   /* ---------------------------------------------------------- agent loop */
   const tools = core.TOOLS_ONE, TOOL = "BUSCAR_EN_CIRCUITOS_Y_DISPOSITIVOS";
@@ -177,7 +191,7 @@ const ok = (msg) => { passed++; console.log("ok - " + msg); };
     const g = f.grounded[0];
     assert.strictEqual(g[0].content, core.SCOPE);                      // the same strict prompt as RAG
     assert.deepStrictEqual(g, core.stuffMessages(BANK.flujo.map((h) => h.chunk), "q"));
-    assert(g[1].content.endsWith(core.REFUSAL) && !g[1].content.includes("BORRADOR"));
+    assert(g[1].content.includes(core.REFUSAL) && !g[1].content.includes("BORRADOR"));
     assert.strictEqual(res.trace[5].count, 2);
     ok("agent loop: the answer comes from a separate grounded call with the RAG prompt; the draft stays in the trace");
   }

@@ -30,14 +30,15 @@
   var BOTH = ["circuitos", "dispositivos"];
   var DOC_LABELS = { circuitos: "Circuitos", dispositivos: "Dispositivos" };
 
-  /* Scope rule shared by every mode: Spanish answer, grounded in the (English) fragments, one fixed refusal sentence. */
+  /* Scope rule shared by every mode. Small models (Llama 3.2 1B) copy a refusal sentence that is stated as a hard rule,
+   * even when the fragments answer the question, so the system prompt only sets the topic and the language, and the
+   * refusal appears once, at the end of the user turn, as the exception for unrelated questions. */
   var REFUSAL = "No encuentro la respuesta en los libros de circuitos y dispositivos.";
-  var SCOPE = "Eres un asistente de circuitos eléctricos y dispositivos electrónicos. Respondes en español, solo sobre esos temas y " +
-    "usando SOLO los fragmentos recuperados, que están en inglés. Nunca uses conocimiento propio. " +
-    "Si la pregunta no trata de circuitos eléctricos o dispositivos electrónicos, o los fragmentos no explican la respuesta, " +
-    "responde exactamente: «" + REFUSAL + "»";
-  /* The notebook's agent instruction, extended with the scope rule. */
-  var AGENT_SYSTEM = "Responde en español. Usa las herramientas cuando necesites información del documento. " + SCOPE;
+  var SCOPE = "Eres un asistente de circuitos eléctricos y dispositivos electrónicos. " +
+    "Responde en español con base en los fragmentos (en inglés) que te da el usuario.";
+  /* The notebook's agent instruction plus the topic; the refusal is left to the grounded call. */
+  var AGENT_SYSTEM = "Responde en español. Usa las herramientas cuando necesites información del documento. " +
+    "Trabajas solo con preguntas de circuitos eléctricos y dispositivos electrónicos; los libros están en inglés.";
   var STOP_MESSAGE = "Agente detenido: se alcanzó el límite de iteraciones sin una respuesta final.";
 
   function pageLabel(chunk) { return "[" + DOC_LABELS[chunk.doc] + " - pág " + chunk.page + "]"; }
@@ -201,22 +202,38 @@
   /* ------------------------------------------------------------------ prompts */
 
   /* "Stuff" chain: all fragments concatenated (blank line between them) into the prompt, plus the scope rule. */
-  function stuffMessages(contextChunks, question) {
+  /* The closing instruction is calibrated per model (measured on 4 in-scope + 3 out-of-scope questions with Ollama):
+   * "explicit" asks the model to decide the topic first (Qwen2.5 1.5B: 7/7); Llama 3.2 1B mislabels topics with it
+   * (3/7), so it gets "lenient", which only names the refusal as the exception for unrelated fragments. */
+  var CLOSINGS = {
+    explicit: function () {
+      return "Primero decide si la pregunta es sobre circuitos eléctricos o dispositivos electrónicos.\n" +
+        "- Si NO lo es (por ejemplo geografía, deportes, cocina o historia), responde solo: " + REFUSAL + "\n" +
+        "- Si lo es, responde en español en 2 o 3 frases usando la información de los fragmentos.";
+    },
+    lenient: function () {
+      return "Responde en español en 2 o 3 frases usando la información de los fragmentos. " +
+        "Solo si los fragmentos no tienen nada que ver con la pregunta, responde: " + REFUSAL;
+    }
+  };
+
+  function promptStyleFor(modelId) { return /llama/i.test(String(modelId || "")) ? "lenient" : "explicit"; }
+
+  function stuffMessages(contextChunks, question, style) {
     var context = contextChunks.map(function (c) { return c.text; }).join("\n\n");
     return [
       { role: "system", content: SCOPE },
-      { role: "user", content: "Fragmentos:\n" + context + "\n\nPregunta: " + question +
-        "\n\nSi la pregunta no se responde con los fragmentos de arriba, responde: " + REFUSAL }
+      { role: "user", content: "Fragmentos:\n" + context + "\n\nPregunta: " + question + "\n\n" + (CLOSINGS[style] || CLOSINGS.explicit)() }
     ];
   }
 
-  function classicMessages(index, question) {
+  function classicMessages(index, question, style) {
     var chunks = index.chunks.filter(function (c) { return c.doc === "circuitos"; }).slice(0, CLASSIC_CHUNKS);
-    return { messages: stuffMessages(chunks, question), chunks: chunks };
+    return { messages: stuffMessages(chunks, question, style), chunks: chunks };
   }
 
-  function ragMessages(hits, question) {
-    return stuffMessages(hits.map(function (h) { return h.chunk; }), question);
+  function ragMessages(hits, question, style) {
+    return stuffMessages(hits.map(function (h) { return h.chunk; }), question, style);
   }
 
   /* The notebook relies on native tool calling; small local models are driven here with a strict JSON protocol. */
@@ -232,8 +249,8 @@
 
   function observationMessage(toolName, output, question) {
     return "Fragmentos de " + toolName + ":\n" + output + (question ? "\n\nPregunta: " + question : "") +
-      "\n\nResponde la pregunta en español usando solo estos fragmentos, con {\"respuesta_final\": \"...\"}. " +
-      "Si la pregunta no se responde con ellos, usa otra herramienta o responde {\"respuesta_final\": \"" + REFUSAL + "\"}. Responde solo con un objeto JSON.";
+      "\n\nSi estos fragmentos responden la pregunta, responde en español con {\"respuesta_final\": \"...\"}. " +
+      "Si te falta información, usa otra herramienta. Responde solo con un objeto JSON.";
   }
 
   var NO_SEARCH = "Todavía no has buscado en los libros y no puedes responder de memoria. " +
@@ -320,7 +337,7 @@
         }
       }
       var chunks = collected.map(function (h) { return h.chunk; });
-      var answer = String(await opts.chat(stuffMessages(chunks, opts.question))).trim();
+      var answer = String(await opts.chat(stuffMessages(chunks, opts.question, opts.promptStyle))).trim();
       push({ type: "grounded", count: chunks.length, text: answer });
       push({ type: "final", iteration: iteration, text: answer });
       return { answer: answer, trace: trace, stoppedBy: stoppedBy, draft: draft, iterations: iteration };
@@ -395,7 +412,7 @@
     }
 
     if (mode === "classic") {
-      var c = classicMessages(index, question);
+      var c = classicMessages(index, question, ctx.promptStyle);
       push({ type: "info", text: "Sin recuperación: se pasan al modelo solo los primeros " + c.chunks.length + " fragmentos del Volumen I (circuitos)." });
       push({ type: "context", chunks: c.chunks });
       var a = String(await ctx.chat(c.messages)).trim();
@@ -408,7 +425,7 @@
       var qv = await ctx.embed(index.prefix.query + question);
       var hits = topK(index, qv, BOTH, TOP_K);
       push({ type: "observation", tool: "retriever (k=" + TOP_K + ")", text: formatToolOutput(tool, hits), hits: hits });
-      var r = String(await ctx.chat(ragMessages(hits, question))).trim();
+      var r = String(await ctx.chat(ragMessages(hits, question, ctx.promptStyle))).trim();
       push({ type: "final", text: r });
       return { answer: r, trace: trace, stoppedBy: "final" };
     }
@@ -416,7 +433,7 @@
     if (mode === "agentic1" || mode === "agentic2") {
       var res = await runAgent({
         question: question, tools: mode === "agentic1" ? TOOLS_ONE : TOOLS_TWO, search: search,
-        chat: ctx.chat, maxIterations: MAX_ITERATIONS, onStep: ctx.onStep
+        chat: ctx.chat, maxIterations: MAX_ITERATIONS, onStep: ctx.onStep, promptStyle: ctx.promptStyle
       });
       return res;
     }
@@ -426,7 +443,7 @@
   return {
     OLLAMA_RECOMMENDED: OLLAMA_RECOMMENDED, OLLAMA_ORIGINS_VALUE: OLLAMA_ORIGINS_VALUE, chatModels: chatModels,
     pickDefaultModel: pickDefaultModel, classifyOllamaProbe: classifyOllamaProbe, ollamaCommands: ollamaCommands, formatSize: formatSize,
-    DOC_LABELS: DOC_LABELS, SCOPE: SCOPE, REFUSAL: REFUSAL, stuffMessages: stuffMessages,
+    DOC_LABELS: DOC_LABELS, SCOPE: SCOPE, REFUSAL: REFUSAL, stuffMessages: stuffMessages, promptStyleFor: promptStyleFor,
     TOP_K: TOP_K, MAX_ITERATIONS: MAX_ITERATIONS, CLASSIC_CHUNKS: CLASSIC_CHUNKS, AGENT_SYSTEM: AGENT_SYSTEM,
     STOP_MESSAGE: STOP_MESSAGE, TOOLS_ONE: TOOLS_ONE, TOOLS_TWO: TOOLS_TWO, EXAMPLE_QUERIES: EXAMPLE_QUERIES,
     encodeEmbeddings: encodeEmbeddings, decodeEmbeddings: decodeEmbeddings, buildIndex: buildIndex,

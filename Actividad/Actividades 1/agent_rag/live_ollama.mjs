@@ -47,5 +47,5 @@ const show = (s) => {
 
 console.log(`mode=${mode} model=${model}\nquestion: ${question}`);
 const t0 = Date.now();
-const res = await Core.runMode(mode, question, { index: Core.buildIndex(rag), embed, chat, onStep: show });
+const res = await Core.runMode(mode, question, { index: Core.buildIndex(rag), embed, chat, onStep: show, promptStyle: Core.promptStyleFor(model) });
 console.log(`\nstoppedBy=${res.stoppedBy} elapsed=${((Date.now() - t0) / 1000).toFixed(1)} s`);

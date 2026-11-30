@@ -256,8 +256,8 @@ details > summary { cursor: pointer; font-weight: 600; }
   var TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
   /* downloadMB: sum of the model files in the mlc-ai repositories; vramMB: vram_required_MB of web-llm's prebuiltAppConfig. */
   var WEBLLM_MODELS = [
-    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct (q4f16)", downloadMB: 705, vramMB: 1129 },
-    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 1.5B Instruct (q4f16)", downloadMB: 880, vramMB: 1630 }
+    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 1.5B Instruct (q4f16) — recomendado", downloadMB: 880, vramMB: 1630 },
+    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct (q4f16)", downloadMB: 705, vramMB: 1129 }
   ];
   var EMBED_MB = 137;
   var OLLAMA_ORIGIN = "https://jmontoyaor.github.io";
@@ -515,7 +515,7 @@ details > summary { cursor: pointer; font-weight: 600; }
       if (mode !== "classic" && !extractor) setStatus("Primero se descarga el modelo de embeddings (≈ " + C.formatSize(EMBED_MB) + "); verás el avance en el paso 1…");
       if (mode !== "classic") await getEmbedder();
       setStatus("Generando…");
-      var res = await C.runMode(mode, question, { index: index, embed: embed, chat: chat, onStep: renderStep });
+      var res = await C.runMode(mode, question, { index: index, embed: embed, chat: chat, onStep: renderStep, promptStyle: C.promptStyleFor(model) });
       $("answer").className = "answer"; $("answer").textContent = res.answer;
       setStatus("Listo en " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (res.stoppedBy === "fallback" ? " (con respaldo)" : "") + ".");
     } catch (e) {

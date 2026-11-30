@@ -305,6 +305,21 @@ En Agentic RAG con 2 herramientas (agente + llamada final fundamentada), una eje
 
 Con la llamada final, el borrador de memoria («París») ya no llega al usuario y la regla de alcance se cumple en esta pregunta; antes, sin esa llamada, el agente respondía «La capital de Francia es París.». El límite que queda es la **elección de herramienta y consulta** del modelo pequeño: en la pregunta del diodo buscó en el volumen equivocado y la respuesta final salió pobre porque los fragmentos no contenían la explicación. En el modo RAG, la misma pregunta del diodo recupera el pasaje correcto pero el modelo respondió de forma confusa. Cada ejecución es una sola muestra: con temperatura 0.1 el modelo aún varía entre corridas, así que estos resultados no prueban una tasa de acierto.
 
+### Instrucción final según el modelo (corrección tras probar WebLLM)
+
+Al probar WebLLM con Llama 3.2 1B, el agente marcaba «JSON inválido» y la respuesta final era siempre el rechazo, aunque hubiera recuperado 7 fragmentos sobre Kirchhoff. Se reprodujo con Ollama (`llama3.2:1b`, el mismo modelo). No era falta de contexto (953 tokens de entrada; con `num_ctx` 8192 el resultado fue idéntico): la regla de alcance escrita como orden absoluta («nunca uses conocimiento propio… responde exactamente…») hacía que el modelo copiara la frase de rechazo. Cambios:
+
+- La frase de rechazo ya no está en las instrucciones del agente ni en el mensaje de sistema; aparece una sola vez, al final del turno del usuario, en la llamada final.
+- El cierre de esa llamada depende del modelo (`promptStyleFor` en `agent_core.js`). Medido en modo RAG con 4 preguntas del tema y 3 fuera de él (Francia, receta de arepas, mundial de 2014), una ejecución por pregunta:
+
+| Cierre | `llama3.2:1b` | `qwen2.5:1.5b` |
+| --- | ---: | ---: |
+| *lenient*: «responde con los fragmentos; solo si no tienen nada que ver, rechaza» | 5/7 (los 2 fallos fueron rechazos con otras palabras) | 6/7 (rechazó el diodo) |
+| *explicit*: «primero decide si la pregunta es de circuitos o dispositivos» | 3/7 | 7/7 |
+
+  Qwen usa *explicit* y es el modelo por defecto (y recomendado) en WebLLM; Llama usa *lenient*.
+- Comprobación en Agentic RAG con 2 herramientas, una ejecución por caso: Qwen respondió Kirchhoff (4 fragmentos, 98.2 s) y el diodo (102.0 s), y rechazó Francia (57.4 s); Llama rechazó Francia (91.3 s) y respondió Kirchhoff (171.2 s, «la suma de las voltajes en cada punto es cero», con la imprecisión de decir «punto» en vez de «lazo»).
+
 ### Regenerar y verificar
 
 ```bash
